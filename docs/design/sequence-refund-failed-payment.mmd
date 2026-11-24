@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Customer
+    participant Payment
+    participant Biller
+    participant Wallet
+    participant Ledger
+    participant NotificationService
+
+    Payment->>Biller: processPayment(payment)
+    Biller-->>Payment: REJECTED
+
+    Payment->>Payment: markAsFailed()
+    Payment->>Wallet: releaseHeldFunds()
+    Wallet->>Ledger: recordRefund(payment, amount)
+    Ledger-->>Wallet: RefundRecorded
+    Wallet-->>Payment: FundsReleased
+
+    Payment->>NotificationService: sendFailureNotification(Customer, reason)
+    NotificationService-->>Customer: Refund confirmation
