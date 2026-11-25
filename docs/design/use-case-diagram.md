@@ -1,4 +1,4 @@
-
+```mermaid
 flowchart LR
     Customer["Customer"]
     Agent["Agent"]
@@ -86,13 +86,13 @@ flowchart LR
 
     UC16 -.->|"<<include>>"| UC8
 
-    UC17 -.->|"<<extend>>" [Payment completed by agent]| UC8
+    UC17 -.->|"«extend» Payment completed by agent"| UC8
 
-    UC15 -.->|"<<extend>>" [Payment completed or failed]| UC8
+    UC15 -.->|"«extend» Payment completed or failed"| UC8
 
-    UC27 -.->|"<<extend>>" [Biller confirms payment failure]| UC8
+    UC27 -.->|"«extend» Biller confirms payment failure"| UC8
 
     UC25 -.->|"<<include>>"| UC26
 
     UC29 -.->|"<<include>>"| UC28
-
+```

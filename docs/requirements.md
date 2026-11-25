@@ -295,4 +295,13 @@ Each story US-n covers requirement FR-n of the brief. Priorities follow the brie
 
 ## 6. Ambiguities and decisions
 
-*To be added.*
+| ID | Ambiguity | Decision / Status |
+|---|---|---|
+| A-1 | Which database will be used for the system? | PostgreSQL was selected as the database. |
+| A-2 | Will account verification be performed using real identity documents or simulated verification? | To be decided by the team. |
+| A-3 | Will wallet top-ups use a real payment gateway or a simulated card/agent cash process? | Top-ups will be simulated for the project. |
+| A-4 | How will the system handle a biller that does not respond within 10 seconds? | The payment will move to **Unknown**, and the held funds will remain reserved until the result is confirmed. |
+| A-5 | How will duplicate payment requests be handled? | The system will use an idempotency key to prevent duplicate charges. |
+| A-6 | Which notification channels will be implemented? | SMS and push notifications are required; the implementation approach is to be decided by the team. |
+| A-7 | How will biller integrations be implemented without connecting to real external companies? | Mock biller services will be used during development and testing. |
+| A-8 | How will refunds for completed payments be handled? | Customers can request a refund, and Support must approve it. The detailed refund workflow is to be decided by the team. |
