@@ -20,6 +20,9 @@
 - **Entry 1:** the pay-a-bill sequence diagram charged the wallet directly, with no hold, ledger, Unknown path or notifications.
 - **Entry 5:** acceptance-criteria labels that did not match our template.
 - **Entry 7:** six unconnected elements in the class diagram.
+- **Entry 10:** The initial use-case diagram contained incorrect or questionable relationships.  
+- **Entry 11:** The payment state diagram had an ambiguity between the final state `Completed` and the refund requirement in FR-27. 
+- **Entry 12:** The initial ER diagram lacked flexible customer input storage and explicit payment transition rules.
 
 
 ## Appendix A: the class diagram prompt (entry 7)
