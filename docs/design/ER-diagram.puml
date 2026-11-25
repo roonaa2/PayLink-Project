@@ -1,0 +1,277 @@
+@startuml PayLink_ERD
+hide circle
+skinparam linetype ortho
+skinparam entity {
+  BackgroundColor White
+}
+
+' ===== USERS AND SUBTYPES =====
+' users.user_type: CUSTOMER, AGENT, EMPLOYEE
+' users.status: ACTIVE, BLOCKED
+' UNIQUE (id, user_type) so subtype tables can reference both columns
+
+entity "users" as users {
+  *id : uuid <<PK>>
+  --
+  *name : varchar(100)
+  *phone : varchar(20) <<UK>>
+  *user_type : varchar(10)
+  *status : varchar(10)
+  blocked_until : timestamptz
+  *created_at : timestamptz
+}
+
+' customers.user_type is always CUSTOMER; verification_level: BASIC, VERIFIED
+entity "customers" as customers {
+  *user_id : uuid <<PK, FK>>
+  --
+  *user_type : varchar(10) <<FK>>
+  *verification_level : varchar(10)
+}
+
+' agents.user_type is always AGENT
+entity "agents" as agents {
+  *user_id : uuid <<PK, FK>>
+  --
+  *user_type : varchar(10) <<FK>>
+  *shop_name : varchar(100)
+}
+
+' employees.user_type is always EMPLOYEE; role: SUPPORT, ADMIN
+entity "employees" as employees {
+  *user_id : uuid <<PK, FK>>
+  --
+  *user_type : varchar(10) <<FK>>
+  *role : varchar(10)
+}
+
+' ===== WALLET AND LEDGER =====
+entity "wallets" as wallets {
+  *id : uuid <<PK>>
+  --
+  *user_id : uuid <<FK, UK>>
+  *currency : char(3)
+  *created_at : timestamptz
+}
+
+' entry_type: TOPUP, HOLD, CAPTURE, RELEASE, FEE, COMMISSION, REFUND
+entity "ledger_entries" as ledger_entries {
+  *id : uuid <<PK>>
+  --
+  *wallet_id : uuid <<FK>>
+  payment_id : uuid <<FK>>
+  *entry_type : varchar(15)
+  *available_delta : numeric(12,2)
+  *held_delta : numeric(12,2)
+  description : varchar(255)
+  *created_at : timestamptz
+}
+
+' ===== BILLER CATALOG =====
+' category: ELECTRICITY, WATER, MOBILE_TOPUP, INTERNET
+' integration_type: REST, XML, ASYNC, BATCH
+entity "billers" as billers {
+  *id : uuid <<PK>>
+  --
+  *name : varchar(100)
+  *category : varchar(20)
+  *integration_type : varchar(10)
+  *active : boolean
+}
+
+entity "biller_services" as biller_services {
+  *id : uuid <<PK>>
+  --
+  *biller_id : uuid <<FK>>
+  *name : varchar(100)
+  *min_amount : numeric(12,2)
+  *max_amount : numeric(12,2)
+  *active : boolean
+}
+
+' e.g. "meter_number", "phone_number"
+entity "biller_service_fields" as biller_service_fields {
+  *id : uuid <<PK>>
+  --
+  *service_id : uuid <<FK>>
+  *field_name : varchar(50)
+  *required : boolean
+}
+
+' ===== INQUIRIES (with customer input) =====
+entity "bill_inquiries" as bill_inquiries {
+  *id : uuid <<PK>>
+  --
+  *customer_id : uuid <<FK>>
+  *service_id : uuid <<FK>>
+  *amount_due : numeric(12,2)
+  *fee : numeric(12,2)
+  *total : numeric(12,2)
+  *inquired_at : timestamptz
+}
+
+' UNIQUE (inquiry_id, field_id)
+entity "bill_inquiry_inputs" as bill_inquiry_inputs {
+  *id : uuid <<PK>>
+  --
+  *inquiry_id : uuid <<FK>>
+  *field_id : uuid <<FK>>
+  *value : varchar(100)
+}
+
+' ===== PAYMENTS (with customer input) =====
+' state: INITIATED, REJECTED, FUNDS_HELD, SENT_TO_BILLER,
+'        COMPLETED, FAILED, UNKNOWN, REFUNDED
+entity "payments" as payments {
+  *id : uuid <<PK>>
+  --
+  *reference : varchar(40) <<UK>>
+  *idempotency_key : varchar(64) <<UK>>
+  *customer_id : uuid <<FK>>
+  agent_id : uuid <<FK>>
+  *service_id : uuid <<FK>>
+  *amount : numeric(12,2)
+  *fee : numeric(12,2)
+  *total : numeric(12,2)
+  *state : varchar(15)
+  *retry_count : int
+  *created_at : timestamptz
+}
+
+' UNIQUE (payment_id, field_id)
+entity "payment_inputs" as payment_inputs {
+  *id : uuid <<PK>>
+  --
+  *payment_id : uuid <<FK>>
+  *field_id : uuid <<FK>>
+  *value : varchar(100)
+}
+
+' ===== STATE HISTORY AND VALID TRANSITIONS =====
+' from_state is NULL only for the first row, which must be INITIATED
+entity "state_changes" as state_changes {
+  *id : uuid <<PK>>
+  --
+  *payment_id : uuid <<FK>>
+  from_state : varchar(15) <<FK>>
+  *to_state : varchar(15) <<FK>>
+  reason : varchar(255)
+  *changed_at : timestamptz
+}
+
+' 9 rows, one per transition in section 2.5
+entity "allowed_transitions" as allowed_transitions {
+  *from_state : varchar(15) <<PK>>
+  *to_state : varchar(15) <<PK>>
+}
+
+' ===== FEES, PROMOTIONS, LIMITS =====
+' fee_type: FIXED, PERCENT, TIERED
+entity "fee_rules" as fee_rules {
+  *id : uuid <<PK>>
+  --
+  *category : varchar(20)
+  *fee_type : varchar(10)
+  fixed_fee : numeric(12,2)
+  percentage : numeric(5,4)
+  minimum_fee : numeric(12,2)
+  tier_threshold : numeric(12,2)
+  low_tier_fee : numeric(12,2)
+  high_tier_fee : numeric(12,2)
+}
+
+entity "promotions" as promotions {
+  *id : uuid <<PK>>
+  --
+  *biller_id : uuid <<FK>>
+  *start_date : date
+  *end_date : date
+}
+
+entity "limit_policies" as limit_policies {
+  *id : uuid <<PK>>
+  --
+  *verification_level : varchar(10) <<UK>>
+  *min_single_payment : numeric(12,2)
+  *max_single_payment : numeric(12,2)
+  *daily_limit : numeric(12,2)
+}
+
+' ===== NOTIFICATIONS, CALLBACKS, RECONCILIATION, AUDIT =====
+' channel: SMS, EMAIL, PUSH
+' status: PENDING, SENT, UNDELIVERED
+entity "notifications" as notifications {
+  *id : uuid <<PK>>
+  --
+  *payment_id : uuid <<FK>>
+  *channel : varchar(10)
+  *message : text
+  *status : varchar(12)
+  *attempts : int
+  *created_at : timestamptz
+}
+
+entity "biller_callbacks" as biller_callbacks {
+  *id : uuid <<PK>>
+  --
+  *payment_id : uuid <<FK>>
+  *result : varchar(10)
+  *is_duplicate : boolean
+  *received_at : timestamptz
+}
+
+' match_status: MATCHED, MISMATCH, MISSING
+entity "settlement_records" as settlement_records {
+  *id : uuid <<PK>>
+  --
+  *biller_id : uuid <<FK>>
+  payment_id : uuid <<FK>>
+  *amount : numeric(12,2)
+  *match_status : varchar(10)
+  *settlement_date : date
+}
+
+entity "audit_records" as audit_records {
+  *id : uuid <<PK>>
+  --
+  *actor_id : uuid <<FK>>
+  *action : varchar(50)
+  *target_ref : varchar(80)
+  *reason : varchar(255)
+  old_value : text
+  new_value : text
+  *created_at : timestamptz
+}
+
+' ===== RELATIONSHIPS =====
+users ||--o| customers : "is a"
+users ||--o| agents : "is a"
+users ||--o| employees : "is a"
+users ||--o| wallets : owns
+users ||--o{ audit_records : "actor of"
+
+wallets ||--o{ ledger_entries : records
+payments |o--o{ ledger_entries : "caused by"
+
+customers ||--o{ payments : pays
+agents |o--o{ payments : "pays on behalf"
+customers ||--o{ bill_inquiries : runs
+
+billers ||--|{ biller_services : offers
+billers ||--o{ promotions : "zero fee for"
+billers ||--o{ settlement_records : reports
+biller_services ||--o{ biller_service_fields : requires
+biller_services ||--o{ payments : "paid via"
+biller_services ||--o{ bill_inquiries : "about"
+
+bill_inquiries ||--|{ bill_inquiry_inputs : "has inputs"
+payments ||--|{ payment_inputs : "has inputs"
+biller_service_fields ||--o{ bill_inquiry_inputs : defines
+biller_service_fields ||--o{ payment_inputs : defines
+
+payments ||--o{ state_changes : "state history"
+allowed_transitions ||--o{ state_changes : validates
+payments ||--o{ notifications : triggers
+payments ||--o{ biller_callbacks : receives
+payments |o--o{ settlement_records : "matched to"
+@enduml
