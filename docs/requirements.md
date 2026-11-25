@@ -282,6 +282,8 @@ Each story US-n covers requirement FR-n of the brief. Priorities follow the brie
 | **NFR-2** | Resilience / Availability | Must | A failure or slowdown of one biller must not stop payments to other billers, and must not leave customers' money in an unclear state. | While one biller is down or slow, payments to all other billers continue with a success rate of at least 99% and the same response time as normal. Payments to the failed biller return a response within 10 seconds (the biller timeout). |
 | **NFR-3** | Performance / Scalability | Must | The system must handle the busiest days of the month, when many customers pay at the same time, without slowing down or losing payments. | At least 100 payments per second sustained for 1 minute against the mock billers, shown in a load-test report |
 | **NFR-4** | Auditability / Traceability | Must | Every money movement and every admin action must be recorded, so the company can always prove who did what, when and why. | 100% of money movements (top-ups, holds, charges, releases, refunds and commissions) and admin actions have an audit record with who, when and why, checked by an automated test |
+| **NFR-5** | Reliability / Notification Delivery | Should | The system must handle notification delivery failures without affecting the completion of a payment. | Failed SMS or email notifications are retried up to 3 times. If delivery still fails, the notification is marked as undelivered, while the payment remains completed. |
+| **NFR-6** | Reliability / Biller Timeout Handling | Must | The system must handle biller timeouts without leaving the payment in an unclear state or incorrectly releasing the customer's money. | If a live biller does not respond within 10 seconds, the payment transitions to **Unknown**, and the held funds remain reserved until the payment result is confirmed. |
 
 ## 5. Priority summary
 
@@ -293,4 +295,13 @@ Each story US-n covers requirement FR-n of the brief. Priorities follow the brie
 
 ## 6. Ambiguities and decisions
 
-*To be added.*
+| ID | Ambiguity | Decision / Status |
+|---|---|---|
+| A-1 | Which database will be used for the system? | PostgreSQL was selected as the database. |
+| A-2 | Will account verification be performed using real identity documents or simulated verification? | To be decided by the team. |
+| A-3 | Will wallet top-ups use a real payment gateway or a simulated card/agent cash process? | Top-ups will be simulated for the project. |
+| A-4 | How will the system handle a biller that does not respond within 10 seconds? | The payment will move to **Unknown**, and the held funds will remain reserved until the result is confirmed. |
+| A-5 | How will duplicate payment requests be handled? | The system will use an idempotency key to prevent duplicate charges. |
+| A-6 | Which notification channels will be implemented? | SMS and push notifications are required; the implementation approach is to be decided by the team. |
+| A-7 | How will biller integrations be implemented without connecting to real external companies? | Mock biller services will be used during development and testing. |
+| A-8 | How will refunds for completed payments be handled? | Customers can request a refund, and Support must approve it. The detailed refund workflow is to be decided by the team. |

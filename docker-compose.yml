@@ -1,0 +1,23 @@
+
+services:
+
+  backend:
+    build: .
+    container_name: paylink-backend
+    ports:
+      - "8000:8000"
+
+  db:
+    image: postgres:16
+    container_name: paylink-db
+    environment:
+      POSTGRES_DB: paylink_db
+      POSTGRES_USER: paylink_user
+      POSTGRES_PASSWORD: paylink_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
