@@ -1,0 +1,68 @@
+sequenceDiagram
+    participant Customer
+    participant Payment
+    participant Biller
+    participant Wallet
+    participant Ledger
+    participant NotificationService
+
+    %% Bill inquiry and price
+    Customer->>Customer: payBill()
+    Customer->>Payment: initiatePayment()
+    Payment->>Biller: inquireBill()
+    Biller-->>Payment: bill amount
+    Payment->>Payment: calculate service fee (configured fee rules)
+    Payment->>Payment: calculate total amount (bill amount + fee)
+    Payment-->>Customer: show bill amount, fee and total amount
+    Customer->>Payment: confirm payment
+
+    %% Checks (nothing is held yet)
+    Payment->>Payment: fraud checks (daily limit, velocity rule)
+    Payment->>Wallet: check available balance
+    Wallet-->>Payment: available balance
+
+    alt Fraud check fails or insufficient balance
+        Payment-->>Customer: REJECTED (no money held)
+    else All checks pass
+        %% Hold funds (not yet a final charge)
+        Payment->>Wallet: holdFunds()
+        Wallet->>Ledger: record hold (available to held)
+        Ledger-->>Wallet: entry recorded
+        Wallet-->>Payment: funds held
+
+        Payment->>Biller: processPayment(payment)
+
+        alt Biller confirms the payment
+            Biller-->>Payment: confirmed
+            Note over Payment: status = COMPLETED
+            %% Final charge
+            Payment->>Ledger: convert held funds into final charge
+            Payment->>Ledger: record service fee income
+            opt Agent involved
+                Payment->>Ledger: record agent commission
+            end
+            Payment-->>Customer: COMPLETED
+            Payment->>NotificationService: send SMS and push notification
+            NotificationService-->>Customer: SMS and push notification
+
+        else Biller refuses the payment
+            Biller-->>Payment: refused (failure reason)
+            Note over Payment: status = FAILED
+            %% Release hold
+            Payment->>Ledger: release held funds (held to available)
+            Payment-->>Customer: FAILED (failure reason)
+            Payment->>NotificationService: notify failure reason
+            NotificationService-->>Customer: failure notification
+
+        else Biller does not respond within 10 seconds
+            Note over Payment: status = UNKNOWN
+            Note over Payment,Wallet: Funds stay held (no release, no refund)
+            Payment-->>Customer: payment is still being processed
+
+            loop Up to 3 re-queries (after 1, 5 and 15 minutes)
+                Payment->>Biller: re-query payment status
+                Biller-->>Payment: result
+            end
+            Note over Payment: Still unknown after 3 re-queries, waits for reconciliation. Funds remain held
+        end
+    end
