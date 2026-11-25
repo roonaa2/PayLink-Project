@@ -38,3 +38,70 @@ PayLink-Project/
 - [Requirements](docs/requirements.md)
 - [Design diagrams](docs/design/)
 - [Prompt log](docs/prompt-log.md)
+
+## Getting Started
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- Git
+
+### Run with Docker Compose
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/roonaa2/PayLink-Project.git
+   ```
+
+2. Navigate to the project directory:
+
+   ```bash
+   cd PayLink-Project
+   ```
+
+3. Build and start the application and PostgreSQL database:
+
+   ```bash
+   docker compose up --build
+   ```
+
+4. Open the API in your browser:
+
+   - API: http://localhost:8000
+   - Interactive API documentation: http://localhost:8000/docs
+
+### Run Tests
+
+To run the automated tests locally:
+
+1. Install Python 3.12.
+2. Install the project dependencies:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. Run the tests:
+
+   ```bash
+   pytest
+   ```
+
+### Stop the Containers
+
+To stop the application and database:
+
+```bash
+docker compose down
+```
+
+To stop the containers and remove the database volume:
+
+```bash
+docker compose down -v
+```
+
+**Note:** The PostgreSQL database is started through Docker Compose. Database integration with the backend will be implemented in a later development phase.
