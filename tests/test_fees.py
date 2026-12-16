@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal as D
+
 import pytest
+
 from app.fees import commission, load_config, quote_fee
 
 TODAY = date(2026, 12, 16)
@@ -32,7 +34,7 @@ def test_fee_rules(config, category, amount, expected):
 ])
 def test_promotion(config, biller, day, expected):
     config["promotion"] = {"biller": "electroco", "start": "2026-12-01", "end": "2026-12-31"}
-    assert quote_fee(config, biller, "electricity", D("350"), day) == D(expected)
+    assert quote_fee(config, biller, "electricity", D(350), day) == D(expected)
 
 
 def test_agent_commission_is_40_percent_of_fee(config):
