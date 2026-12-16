@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayLink Project Docs</title>
+<meta name="description" content="PayLink Phase 1 documentation: what we delivered, how, and why.">
+<style>
+  :root {
+    --bg: #f7f6f2;
+    --surface: #ffffff;
+    --surface-2: #f0eee8;
+    --text: #1f1d1a;
+    --muted: #615c54;
+    --border: #e0dcd3;
+    --accent: #1f5f8b;
+    --accent-soft: #e3eef6;
+    --ok: #2f7a4b;
+    --ok-soft: #e4f2e9;
+    --warn: #8a5a00;
+    --warn-soft: #fbf0d9;
+    --ai: #6b4fa0;
+    --ai-soft: #efe9f8;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161513;
+      --surface: #1f1e1b;
+      --surface-2: #282622;
+      --text: #ece9e3;
+      --muted: #a8a299;
+      --border: #3a3732;
+      --accent: #7db4dc;
+      --accent-soft: #1e2e3a;
+      --ok: #7cc79a;
+      --ok-soft: #1c2e23;
+      --warn: #e2b55c;
+      --warn-soft: #33291a;
+      --ai: #b9a2e3;
+      --ai-soft: #2a2336;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161513;
+    --surface: #1f1e1b;
+    --surface-2: #282622;
+    --text: #ece9e3;
+    --muted: #a8a299;
+    --border: #3a3732;
+    --accent: #7db4dc;
+    --accent-soft: #1e2e3a;
+    --ok: #7cc79a;
+    --ok-soft: #1c2e23;
+    --warn: #e2b55c;
+    --warn-soft: #33291a;
+    --ai: #b9a2e3;
+    --ai-soft: #2a2336;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 var(--sans);
+  }
+  a { color: var(--accent); }
+  code { font-family: var(--mono); font-size: 0.9em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
+  nav.side {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    padding: 28px 20px; border-right: 1px solid var(--border);
+  }
+  nav.side .brand { font-weight: 700; font-size: 1.15rem; margin-bottom: 2px; }
+  nav.side .phase { color: var(--muted); font-size: 0.85rem; margin-bottom: 22px; }
+  nav.side ol { list-style: none; padding: 0; margin: 0; }
+  nav.side li a {
+    display: block; padding: 6px 10px; border-radius: 6px;
+    color: var(--muted); text-decoration: none; font-size: 0.93rem;
+  }
+  nav.side li a:hover { background: var(--surface-2); color: var(--text); }
+  .theme-btn {
+    margin-top: 22px; font: inherit; font-size: 0.85rem; cursor: pointer;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; width: 100%;
+  }
+
+  main { padding: 36px 40px 80px; min-width: 0; }
+  header.hero h1 { font-size: 2rem; margin: 0 0 6px; line-height: 1.2; }
+  header.hero p.lead { color: var(--muted); font-size: 1.08rem; margin: 0 0 20px; max-width: 70ch; }
+
+  section { margin-top: 56px; scroll-margin-top: 20px; }
+  h2 { font-size: 1.45rem; margin: 0 0 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  h3 { font-size: 1.1rem; margin: 28px 0 8px; }
+  .intro { color: var(--muted); max-width: 72ch; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 22px 0 8px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .stat b { display: block; font-size: 1.6rem; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: 0.88rem; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin: 14px 0; }
+  .card h3 { margin-top: 0; }
+  .why { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 10px 0 0; }
+  .why strong { color: var(--accent); }
+
+  .table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); }
+  table { border-collapse: collapse; width: 100%; background: var(--surface); font-size: 0.94rem; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+
+  .tag { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.lead { background: var(--accent-soft); color: var(--accent); }
+  .tag.ai { background: var(--ai-soft); color: var(--ai); }
+
+  .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 16px; }
+  .role { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+  .role .title { font-weight: 700; }
+  .role .who { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
+  .role ul { margin: 0; padding-left: 18px; font-size: 0.93rem; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .split .role.human { border-top: 3px solid var(--accent); }
+  .split .role.ai { border-top: 3px solid var(--ai); }
+
+  .mermaid-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 12px 0; overflow-x: auto; }
+  pre.mermaid { margin: 0; font-family: var(--mono); font-size: 0.82rem; white-space: pre; }
+  .caption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+
+  footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border); padding-top: 16px; }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.side { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 16px; }
+    nav.side ol { display: flex; flex-wrap: wrap; gap: 4px; }
+    .theme-btn { width: auto; margin-top: 12px; }
+    main { padding: 24px 16px 60px; }
+    .split { grid-template-columns: 1fr; }
+    header.hero h1 { font-size: 1.6rem; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Sections">
+    <div class="brand">PayLink</div>
+    <div class="phase">Project documentation · Phase 1</div>
+    <ol>
+      <li><a href="#overview">1. Overview</a></li>
+      <li><a href="#team">2. Team and ownership</a></li>
+      <li><a href="#ai">3. Human and AI split</a></li>
+      <li><a href="#requirements">4. Requirements pack</a></li>
+      <li><a href="#design">5. Design pack</a></li>
+      <li><a href="#devops">6. DevOps foundation</a></li>
+      <li><a href="#prompts">7. Prompt log</a></li>
+      <li><a href="#decisions">8. Decision log</a></li>
+      <li><a href="#open">9. Open items for Phase 2</a></li>
+      <li><a href="#contributors">10. Contributor notes</a></li>
+    </ol>
+    <button class="theme-btn" id="themeBtn" type="button">Switch theme</button>
+  </nav>
+
+  <main>
+    <header class="hero" id="overview">
+      <h1>PayLink: Phase 1 documentation</h1>
+      <p class="lead">What we delivered for Phase 1 (requirements, design and DevOps foundation), how each part was built, and the reason behind every decision. Each item names the role that owned it and, where AI was used, what the AI did and what the team decided.</p>
+      <div class="stats">
+        <div class="stat"><b>29</b><span>user stories (US-1 to US-28 + US-13.2)</span></div>
+        <div class="stat"><b>6</b><span>measurable non-functional requirements</span></div>
+        <div class="stat"><b>6</b><span>design diagrams, as source files</span></div>
+        <div class="stat"><b>12</b><span>prompt-log entries, 6 where AI was wrong and we fixed it</span></div>
+        <div class="stat"><b>phase-1</b><span>git tag graded by the TA</span></div>
+      </div>
+    </header>
+
+    <section aria-labelledby="scope-h">
+      <h2 id="scope-h">Phase 1 checklist against the brief</h2>
+      <p class="intro">Section 4 of the brief lists four Phase 1 deliverables, worth 30 points. This is where each one lives in the repository.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Deliverable</th><th>Brief asks for</th><th>Where</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>Requirements pack</td><td>Summary, stakeholders, ≥25 stories (given/when/then), ≥6 measurable NFRs, priorities, ambiguities and decisions</td><td><code>docs/requirements.md</code> + PDF report</td><td><span class="tag ok">Delivered</span></td></tr>
+            <tr><td>Design pack</td><td>Use-case, domain class, 2 sequence, state and ER diagrams in PlantUML or Mermaid</td><td><code>docs/design/</code></td><td><span class="tag ok">Delivered</span></td></tr>
+            <tr><td>DevOps foundation</td><td>Protected <code>main</code> with PRs; Dockerfile and compose for an empty app and database; CI that builds, lints and tests on every push</td><td><code>Dockerfile</code>, <code>docker-compose.yml</code>, <code>.github/workflows/ci.yml</code></td><td><span class="tag ok">Delivered</span></td></tr>
+            <tr><td>Prompt log</td><td>≥5 entries, including ≥2 where the first AI answer was wrong</td><td><code>docs/prompt-log.md</code></td><td><span class="tag ok">12 entries, 6 fixed</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="team" aria-labelledby="team-h">
+      <h2 id="team-h">2. Team and ownership</h2>
+      <p class="intro">The brief rotates three lead roles between phases: requirements and product, quality and DevOps, and architecture. The Phase 1 areas below come from who authored each file in the git history.</p>
+      <div class="roles">
+        <div class="role">
+          <div class="title">Requirements and Product Lead</div>
+          <div class="who">Asmaa Farouq</div>
+          <ul>
+            <li>User stories US-8 to US-14 (including US-13.2)</li>
+            <li>Requirements pack: problem summary, stakeholders, priorities</li>
+            <li>Domain class diagram</li>
+            <li>Prompt-log structure and requirement entries</li>
+          </ul>
+        </div>
+        <div class="role">
+          <div class="title">DevOps and Containerisation</div>
+          <div class="who">Yara Ayman</div>
+          <ul>
+            <li>User stories US-1 to US-7</li>
+            <li>Dockerfile and <code>docker-compose.yml</code> (app + PostgreSQL)</li>
+            <li>Use-case diagram</li>
+            <li>README setup instructions</li>
+          </ul>
+        </div>
+        <div class="role">
+          <div class="title">Quality, CI and Interaction Design</div>
+          <div class="who">Alaa Mamdouh</div>
+          <ul>
+            <li>User stories US-22 to US-28</li>
+            <li>GitHub Actions CI workflow (build, lint, test)</li>
+            <li>FastAPI skeleton and first automated test</li>
+            <li>Sequence diagrams: pay a bill, refund a failed payment</li>
+          </ul>
+        </div>
+        <div class="role">
+          <div class="title">Data and Behaviour Design</div>
+          <div class="who">Arwa Bashier</div>
+          <ul>
+            <li>User stories US-15 to US-21</li>
+            <li>Payment state diagram (section 2.5)</li>
+            <li>Database ER diagram (22 tables)</li>
+            <li>Repository owner: branch protection and PR rules</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="ai" aria-labelledby="ai-h">
+      <h2 id="ai-h">3. Human and AI split: Requirements and Product workstream</h2>
+      <p class="intro">The brief allows AI at every stage, but grades our judgement of its output. For the Requirements and Product workstream, this section separates what the AI assistant produced from what the human lead decided, checked or corrected. The lead remains accountable for every line committed.</p>
+
+      <div class="split">
+        <div class="role human">
+          <div class="title">Human lead: decides, verifies, owns</div>
+          <div class="who">Asmaa Farouq · Requirements and Product Lead</div>
+          <ul>
+            <li>Chose what to ask the AI and wrote or approved every prompt</li>
+            <li>Checked each AI answer against the brief before accepting it</li>
+            <li>Caught and corrected AI errors (AC labels, unconnected classes)</li>
+            <li>Made the scope calls: shorter summary, which stories to keep</li>
+            <li>Reviewed, committed and opened the pull requests</li>
+          </ul>
+        </div>
+        <div class="role ai">
+          <div class="title">AI assistant: drafts, formats, checks</div>
+          <div class="who">Claude (Anthropic) · used under the course AI policy</div>
+          <ul>
+            <li>Drafted user stories US-8 to US-14 with acceptance criteria from the brief</li>
+            <li>Converted the team's stories from the PDF into Markdown</li>
+            <li>Drafted the problem summary, stakeholders and priority summary</li>
+            <li>Improved the class-diagram prompt</li>
+            <li>Advised on the Git branch and pull-request workflow</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Task by task</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Task</th><th>AI contribution</th><th>Human contribution</th><th>Outcome</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>User stories US-8 to US-14</td>
+              <td><span class="tag ai">AI</span> Drafted stories with given/when/then criteria, then reformatted them into the team template</td>
+              <td><span class="tag lead">Lead</span> Checked criteria were testable; rejected "AC1/AC2" labels that broke the template</td>
+              <td>Prompt-log entries 2–6; entry 5 marked <em>Fixed</em></td>
+            </tr>
+            <tr>
+              <td>Priorities</td>
+              <td><span class="tag ai">AI</span> Listed MoSCoW priorities per story</td>
+              <td><span class="tag lead">Lead</span> Verified them against the brief's FR table (19 Must, 7 Should, 2 Could)</td>
+              <td>Section 5 of <code>requirements.md</code></td>
+            </tr>
+            <tr>
+              <td>Domain class diagram</td>
+              <td><span class="tag ai">AI</span> Turned a loose prompt into a structured one (role, context, constraints, output); produced 16 classes and 4 enumerations</td>
+              <td><span class="tag lead">Lead</span> Spotted FeeRule, LimitPolicy and 4 enumerations with no relationships; asked for a targeted fix</td>
+              <td>Prompt-log entries 7–8; entry 7 marked <em>Fixed</em></td>
+            </tr>
+            <tr>
+              <td>Problem summary and stakeholders</td>
+              <td><span class="tag ai">AI</span> Wrote a long version with six diagrams</td>
+              <td><span class="tag lead">Lead</span> Judged it too long; asked for a one-diagram summary in simple language</td>
+              <td>Sections 1–2 of <code>requirements.md</code></td>
+            </tr>
+            <tr>
+              <td>Moving stories into the repository</td>
+              <td><span class="tag ai">AI</span> Converted 29 stories and 4 NFRs from the PDF into Markdown tables; fixed typos; added FR number and priority rows</td>
+              <td><span class="tag lead">Lead</span> Supplied the team PDF; reviewed the result before the pull request</td>
+              <td>Section 3 of <code>requirements.md</code></td>
+            </tr>
+            <tr>
+              <td>Git workflow</td>
+              <td><span class="tag ai">AI</span> Recommended branch → pull request → teammate review → merge, and tagging <code>phase-1</code></td>
+              <td><span class="tag lead">Lead</span> Adopted the workflow; created a personal branch; wrote the PR description for review</td>
+              <td>Rules in the README "How we work"</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="requirements" aria-labelledby="req-h">
+      <h2 id="req-h">4. Requirements pack</h2>
+      <p class="intro">File: <a href="../requirements.md"><code>docs/requirements.md</code></a>, plus the same content in the Phase 1 PDF report.</p>
+
+      <div class="card">
+        <h3>Problem summary and stakeholders</h3>
+        <p>A short summary in our own words: PayLink holds customers' money, so it must be correct with money, handle failures safely, be easy to extend with new billers, and survive the busiest day of the month. Eight stakeholders, each with what they need: customer, agent, admin, support employee, billers, SMS/push provider, management and regulator.</p>
+        <p class="why"><strong>Why:</strong> the brief asks for the summary "in your own words". We kept it to one diagram and one table so a reader sees the whole problem in a minute; the detail lives in the user stories.</p>
+      </div>
+
+      <div class="card">
+        <h3>29 user stories with given/when/then criteria</h3>
+        <p>One story per requirement (US-n covers FR-n). FR-13 is split into US-13 (mark slow payments Unknown) and US-13.2 (re-query them after 1, 5 and 15 minutes). Criteria use the brief's exact numbers: 350.00 + 2.50 = 352.50, the 10-second timeout, the 5,000 / 30,000 EGP limits.</p>
+        <p class="why"><strong>Why:</strong> one story per FR makes coverage easy to check. Concrete numbers make every criterion testable, which is the first grading criterion. Splitting FR-13 keeps each story to a single behaviour.</p>
+        <h3>Who wrote which stories</h3>
+        <p>The team split the 28 requirements into four equal blocks of seven, one per member, then merged them into one template.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Stories</th><th>Author</th><th>Area covered</th></tr></thead>
+            <tbody>
+              <tr><td>US-1 to US-7</td><td>Yara Ayman</td><td>Registration, verification, wallet, top-ups, ledger, biller catalog</td></tr>
+              <tr><td>US-8 to US-14 (+ US-13.2)</td><td>Asmaa Farouq</td><td>Bill inquiry, paying, idempotency, life cycle, holds, Unknown and re-query, TopUpNet callbacks</td></tr>
+              <tr><td>US-15 to US-21</td><td>Arwa Bashier</td><td>Multiple billers, fees, agents, limits, velocity rule, payment search, blocking accounts</td></tr>
+              <tr><td>US-22 to US-28</td><td>Alaa Mamdouh</td><td>Notifications and retries, editable fees and limits, audit log, reconciliation, refunds, daily totals</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="why"><strong>Why:</strong> equal blocks of consecutive requirements spread the work fairly, and each block stays within related features, so one person's stories are consistent with each other.</p>
+      </div>
+
+      <div class="card">
+        <h3>Six measurable non-functional requirements</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Quality</th><th>Target</th></tr></thead>
+            <tbody>
+              <tr><td>NFR-1</td><td>Correctness</td><td>0 double charges and 0 negative balances in duplicate and concurrency tests</td></tr>
+              <tr><td>NFR-2</td><td>Resilience</td><td>Other billers keep ≥99% success while one is down; the failed biller answers within 10 s</td></tr>
+              <tr><td>NFR-3</td><td>Performance</td><td>≥100 payments per second for 1 minute, shown in a load-test report</td></tr>
+              <tr><td>NFR-4</td><td>Auditability</td><td>100% of money movements and admin actions have a who/when/why record</td></tr>
+              <tr><td>NFR-5</td><td>Notification reliability</td><td>A failed SMS or push never blocks a payment from completing</td></tr>
+              <tr><td>NFR-6</td><td>Timeout handling</td><td>A biller timeout never leaves a payment in an unclear or incorrect state</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="why"><strong>Why:</strong> each target is a number a test or report can show, as section 3.3 of the brief requires. They also map directly to hard cases 1, 2, 4 and 5.</p>
+      </div>
+
+      <div class="card">
+        <h3>Priorities, ambiguities and decisions</h3>
+        <p>Priorities follow the brief: 19 Must, 7 Should, 2 Could. Section 6 records 8 ambiguities (A-1 to A-8), for example: PostgreSQL as the database, simulated top-ups, mock billers, and Unknown payments keeping their hold.</p>
+        <p class="why"><strong>Why:</strong> "ambiguities resolved" is part of the requirements grade. Writing the decision next to each question shows the reasoning to the TA and stops the team from re-deciding it later.</p>
+      </div>
+    </section>
+
+    <section id="design" aria-labelledby="design-h">
+      <h2 id="design-h">5. Design pack</h2>
+      <p class="intro">Folder: <a href="../design/"><code>docs/design/</code></a>. Every diagram is a source file (Mermaid or PlantUML), generated by a prompt and then corrected by us, as the brief requires.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Diagram</th><th>File</th><th>Key design point</th><th>AI error we fixed</th></tr></thead>
+          <tbody>
+            <tr><td>Use-case</td><td><code>use-case-diagram.md</code></td><td>Actors outside the system boundary; «include» for mandatory steps (fee, fraud check, hold)</td><td>Wrong or questionable relationships (entry 10)</td></tr>
+            <tr><td>Domain class</td><td><code>class-diagram.md</code></td><td>Wallet balances are computed from ledger entries, never stored; money is Decimal</td><td>Six unconnected elements (entry 7)</td></tr>
+            <tr><td>Sequence: pay a bill</td><td><code>sequence-pay-a-bill.mmd</code></td><td>Fee and fraud check, then hold funds, then call the biller</td><td>AI charged the wallet directly, with no hold or Unknown path (entry 1)</td></tr>
+            <tr><td>Sequence: refund a failed payment</td><td><code>sequence-refund-failed-payment.mmd</code></td><td>Biller refuses → Failed → hold released through the ledger → customer notified</td><td>—</td></tr>
+            <tr><td>Payment state</td><td><code>state-diagram.md</code></td><td>Only the transitions in section 2.5; no Unknown → Refunded</td><td>FR-27 refund vs. "Completed is final" (entry 11)</td></tr>
+            <tr><td>ER (database)</td><td><code>ER-diagram.puml</code></td><td>22 tables, including <code>ledger_entries</code>, <code>state_changes</code> and <code>allowed_transitions</code></td><td>Missing flexible input storage and transition rules (entry 12)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The payment life cycle</h3>
+      <div class="mermaid-box">
+<pre class="mermaid">stateDiagram-v2
+    [*] --> Initiated
+    Initiated --> FundsHeld : checks pass, funds enough
+    Initiated --> Rejected : check fails or no funds
+    FundsHeld --> SentToBiller : request sent
+    SentToBiller --> Completed : biller confirms
+    SentToBiller --> Failed : biller refuses
+    SentToBiller --> Unknown : no answer in 10 s
+    Unknown --> Completed : later confirmed
+    Unknown --> Failed : later refused or not found
+    Failed --> Refunded : hold released
+    Completed --> [*]
+    Rejected --> [*]
+    Refunded --> [*]</pre>
+      </div>
+      <p class="caption">Copied from <code>state-diagram.md</code>. Completed, Rejected and Refunded are final.</p>
+
+      <div class="card">
+        <h3>Design decisions behind the diagrams</h3>
+        <ul>
+          <li><strong>Hold before calling the biller.</strong> Money moves from available to held first, so a slow or failed biller can never leave the customer charged for nothing (hard cases 2 and 3).</li>
+          <li><strong>Unknown is never refunded automatically.</strong> If the biller might have received the money, refunding would pay twice. Only a re-query, callback or settlement file may resolve it.</li>
+          <li><strong>Balances from the ledger.</strong> Every movement is a ledger row and a balance is their sum. Audits become possible, and we never overwrite a number we cannot explain (FR-5, NFR-4).</li>
+          <li><strong>Transitions as data.</strong> The ER diagram stores allowed transitions in a table and every change in <code>state_changes</code>. The life cycle is enforced in one place, and support can see a payment's full history (FR-11, FR-20).</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="devops" aria-labelledby="devops-h">
+      <h2 id="devops-h">6. DevOps foundation</h2>
+      <p class="intro">The brief's "done when": a teammate clones the repository, runs <code>docker compose up</code>, sees the application start, and sees a green pipeline on the <code>phase-1</code> tag.</p>
+
+      <div class="card">
+        <h3>Stack: Python FastAPI and PostgreSQL</h3>
+        <p>The app is a FastAPI service (<code>app/main.py</code>) with one endpoint, <code>GET /</code>, returning "PayLink API is running". The database is PostgreSQL 16.</p>
+        <p class="why"><strong>Why:</strong> FastAPI is on the brief's allowed list and generates OpenAPI documentation at <code>/docs</code> automatically; Phase 2 needs ≥20 documented endpoints. PostgreSQL gives real transactions and row locks, which we need so two simultaneous payments can never push a balance below zero (hard case 4).</p>
+      </div>
+
+      <div class="card">
+        <h3>Docker and Docker Compose</h3>
+        <p>The <code>Dockerfile</code> uses <code>python:3.12-slim</code>, installs <code>requirements.txt</code>, copies <code>app/</code> and runs Uvicorn on port 8000. <code>docker-compose.yml</code> starts two services: <code>backend</code> (built from the Dockerfile) and <code>db</code> (PostgreSQL 16 with a named volume).</p>
+        <p class="why"><strong>Why:</strong> the slim image keeps builds small and fast. Copying <code>requirements.txt</code> before the code lets Docker cache the dependency layer between builds. A named volume keeps data when containers restart. One <code>docker compose up --build</code> starts everything, so anyone can run it from a clean clone.</p>
+      </div>
+
+      <div class="card">
+        <h3>GitHub Actions CI</h3>
+        <p><code>.github/workflows/ci.yml</code> runs on every push and on pull requests to <code>main</code>: set up Python 3.12 → install dependencies → build check (<code>compileall</code>) → lint (<code>ruff</code>) → test (<code>pytest</code>, starting with <code>tests/test_main.py</code>).</p>
+        <p class="why"><strong>Why:</strong> these are exactly the three steps the brief asks for (build, lint, at least one test). Ruff is fast and needs no configuration. Running on every push catches problems before review, not after merge.</p>
+      </div>
+
+      <div class="card">
+        <h3>Branching and review workflow</h3>
+        <p><code>main</code> is protected. Every change goes through a branch and a pull request, and a teammate approves before merge. Commits name the AI tool when AI wrote more than half of the change. Phase 1 was frozen with the <code>phase-1</code> tag.</p>
+        <p class="why"><strong>Why:</strong> the brief requires a protected main and teammate review of every PR. Short feature branches keep conflicts small. The tag matters because the TA grades the tagged commit, not later work.</p>
+      </div>
+    </section>
+
+    <section id="prompts" aria-labelledby="prompts-h">
+      <h2 id="prompts-h">7. Prompt log</h2>
+      <p class="intro">File: <a href="../prompt-log.md"><code>docs/prompt-log.md</code></a>. It has 12 entries from all four team members, using Claude and ChatGPT.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Entry</th><th>Area</th><th>What the AI got wrong</th><th>How we fixed it</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Sequence: pay a bill</td><td>Charged the wallet directly: no hold, ledger, Unknown path or notifications</td><td>Re-prompted with fees, fraud checks and holding funds before the biller call</td></tr>
+            <tr><td>5</td><td>User stories</td><td>Added "AC1/AC2" labels not in our template</td><td>Follow-up prompt removed them</td></tr>
+            <tr><td>7</td><td>Class diagram</td><td>Six classes and enumerations with no relationships</td><td>Targeted prompt added 10 dependency and association lines</td></tr>
+            <tr><td>10</td><td>Use-case diagram</td><td>Incorrect or questionable relationships</td><td>Reviewed and corrected</td></tr>
+            <tr><td>11</td><td>State diagram</td><td>Conflict between "Completed is final" and FR-27 refunds</td><td>Kept the brief's transitions; recorded the conflict as an open question</td></tr>
+            <tr><td>12</td><td>ER diagram</td><td>No flexible storage for biller inputs; no explicit transition rules</td><td>Added input tables and <code>allowed_transitions</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="why"><strong>Why log failures:</strong> the brief says rejected answers earn marks when the reason is explained. The prompts also show the structure the brief asks for: role, context, task, constraints and output format (see Appendix A of the log).</p>
+    </section>
+
+    <section id="decisions" aria-labelledby="dec-h">
+      <h2 id="dec-h">8. Decision log</h2>
+      <p class="intro">Every significant Phase 1 choice, the alternative we considered, and why we chose it.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Decision</th><th>Alternative</th><th>Reason</th></tr></thead>
+          <tbody>
+            <tr><td>D-1</td><td>Python FastAPI</td><td>Spring Boot, .NET, NestJS</td><td>Allowed by the brief; automatic OpenAPI docs; quick to write and test</td></tr>
+            <tr><td>D-2</td><td>PostgreSQL</td><td>SQLite, MySQL</td><td>Relational as required; strong transactions and row locks for concurrent payments</td></tr>
+            <tr><td>D-3</td><td>Mermaid for most diagrams, PlantUML for ER</td><td>Images or a drawing tool</td><td>Brief requires source files; Mermaid renders on GitHub; PlantUML handles large ER notation better</td></tr>
+            <tr><td>D-4</td><td>Balances computed from ledger entries</td><td>A stored balance column</td><td>Required by FR-5; every number can be explained and audited</td></tr>
+            <tr><td>D-5</td><td>Money as Decimal</td><td>Floating point</td><td>Brief rule: exact decimal types, never float</td></tr>
+            <tr><td>D-6</td><td>One user story per FR, with FR-13 split in two</td><td>Grouping several FRs per story</td><td>Easy coverage check; one behaviour per story</td></tr>
+            <tr><td>D-7</td><td>Same idempotency key with a different amount → reject as conflict</td><td>Treat it as a new payment</td><td>A reused key with changed data is a client bug or an attack; processing it could double-charge (US-10, to be confirmed)</td></tr>
+            <tr><td>D-8</td><td>Branch per feature + PR + teammate review</td><td>Everyone pushes to <code>main</code></td><td>Required by the brief; keeps <code>main</code> always working</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="open" aria-labelledby="open-h">
+      <h2 id="open-h">9. Open items carried into Phase 2</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Item</th><th>Why it is open</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>FR-27 refunds of Completed payments</td><td>Section 2.5 says Completed is final, but FR-27 allows a refund after support approval</td><td><span class="tag warn">Decide in Phase 2</span></td></tr>
+            <tr><td>A-2 verification method</td><td>Real documents or simulated verification</td><td><span class="tag warn">To be decided</span></td></tr>
+            <tr><td>A-6 notification implementation</td><td>SMS and push are required; the provider approach is not chosen</td><td><span class="tag warn">To be decided</span></td></tr>
+            <tr><td>A-8 refund workflow details</td><td>Approval steps and whether the fee is refunded</td><td><span class="tag warn">To be decided</span></td></tr>
+            <tr><td>Database not yet connected</td><td>Compose starts PostgreSQL, but the app does not use it yet; migrations come in Phase 2</td><td><span class="tag warn">Phase 2</span></td></tr>
+            <tr><td>Coverage and image build in CI</td><td>Phase 1 CI builds, lints and tests; Phase 2 adds coverage, images and local deploy</td><td><span class="tag warn">Phase 2</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="contributors" aria-labelledby="contrib-h">
+      <h2 id="contrib-h">10. Contributor notes</h2>
+      <p class="intro">Each team member explains what they delivered in Phase 1 and why they built it that way. Every note follows the same structure: the deliverable, the reasoning, and the diagrams they own.</p>
+
+      <h3 id="asmaa">Asmaa Farouq · Requirements and Product Lead</h3>
+
+      <div class="card">
+        <h3>User stories US-8 to US-14</h3>
+        <p>Bill inquiry, paying from the wallet, idempotency, the payment life cycle, holding funds, Unknown payments with re-query, and TopUpNet callbacks.</p>
+        <ul>
+          <li><strong>Failure paths in every story.</strong> Each story has criteria for what goes wrong (bill not found, insufficient funds, biller timeout, duplicate callback), not only the happy path. The brief says "every step can fail", and hard cases 1, 2, 3 and 6 all fall in this block.</li>
+          <li><strong>The brief's exact numbers.</strong> 350.00 + 2.50 = 352.50, a 1,000 EGP wallet becoming 647.50, a 12-second answer against a 10-second timeout. A criterion with numbers can become an automated test with no guessing.</li>
+          <li><strong>FR-13 split into US-13 and US-13.2.</strong> "Becomes Unknown" and "is re-queried after 1, 5 and 15 minutes" are two behaviours with different triggers. Separate stories keep each one testable on its own.</li>
+          <li><strong>A rule for a reused idempotency key (US-10).</strong> The brief doesn't say what happens if the same key arrives with a different amount. I proposed rejecting it as a conflict, because processing it could charge twice, and marked it for the team to confirm.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Requirements pack in the repository</h3>
+        <ul>
+          <li><strong>A short problem summary and stakeholder table.</strong> A first draft had six diagrams. I cut it to one diagram and one table, because the brief asks for a summary and the detail already lives in the stories.</li>
+          <li><strong>All 29 stories moved into <code>requirements.md</code>.</strong> The brief requires the pack in both the PDF and <code>/docs/requirements.md</code>, and the repository is what the TA grades. I fixed typos and moved misplaced criteria on the way.</li>
+          <li><strong>FR number and priority on every story, plus a priority summary.</strong> The brief requires Must / Should / Could. Linking each story to its FR shows nothing was dropped: 19 Must, 7 Should, 2 Could, matching the brief.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Prompt log</h3>
+        <ul>
+          <li><strong>A numbered table with a "Verdict and why" column.</strong> The brief grades "honest verdicts", so every entry says accepted or fixed, and why.</li>
+          <li><strong>A separate list of entries where the AI was wrong.</strong> The brief requires at least 2. The list lets the TA find them without reading every row; we have 6.</li>
+          <li><strong>The full structured prompt in an appendix.</strong> It is too long for a table cell, and it shows the structure the brief asks for: role, context, task, constraints and output format.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Domain class diagram</h3>
+        <p>File: <code>docs/design/class-diagram.md</code>. 16 classes and 4 enumerations, domain only.</p>
+      </div>
+
+      <div class="mermaid-box">
+<pre class="mermaid">classDiagram
+    class User {
+        &lt;&lt;abstract&gt;&gt;
+        +UUID id
+        +String name
+        +String phone
+        +AccountStatus status
+        +DateTime blockedUntil
+        +block(String reason, DateTime until)
+        +unblock()
+        +isActive() bool
+    }
+    class Customer {
+        +VerificationLevel level
+        +upgradeToVerified()
+    }
+    class Agent {
+        +String shopName
+    }
+    class Employee {
+        +EmployeeRole role
+    }
+    class Wallet {
+        +UUID id
+        +availableBalance() Decimal
+        +heldBalance() Decimal
+        +history() List~LedgerEntry~
+        +topUp(Decimal amount, TopUpSource source)
+        +hold(Payment payment)
+        +capture(Payment payment)
+        +release(Payment payment)
+        +credit(Decimal amount, EntryType type)
+    }
+    class LedgerEntry {
+        +UUID id
+        +EntryType type
+        +Decimal availableDelta
+        +Decimal heldDelta
+        +String description
+        +DateTime createdAt
+    }
+    class Biller {
+        +UUID id
+        +String name
+        +BillCategory category
+        +String integrationType
+        +bool active
+        +addService(BillerService service)
+        +disable()
+    }
+    class BillerService {
+        +UUID id
+        +String name
+        +List~String~ inputFields
+        +bool active
+        +disable()
+    }
+    class BillInquiry {
+        +String accountRef
+        +Decimal amountDue
+        +Decimal fee
+        +Decimal total
+        +DateTime inquiredAt
+    }
+    class Payment {
+        +String reference
+        +String idempotencyKey
+        +String accountRef
+        +Decimal amount
+        +Decimal fee
+        +Decimal total
+        +PaymentState state
+        +int retryCount
+        +DateTime createdAt
+        +transitionTo(PaymentState next, String reason)
+        +applyBillerResult(BillerResult result)
+        +isFinal() bool
+        +canRetry() bool
+    }
+    class StateChange {
+        +PaymentState fromState
+        +PaymentState toState
+        +String reason
+        +DateTime changedAt
+    }
+    class FeeRule {
+        +BillCategory category
+        +FeeType type
+        +Decimal fixedFee
+        +Decimal percentage
+        +Decimal minimumFee
+        +Decimal tierThreshold
+        +Decimal lowTierFee
+        +Decimal highTierFee
+        +calculate(Decimal amount) Decimal
+    }
+    class Promotion {
+        +Date startDate
+        +Date endDate
+        +isActiveOn(Date day) bool
+    }
+    class LimitPolicy {
+        +VerificationLevel level
+        +Decimal minSinglePayment
+        +Decimal maxSinglePayment
+        +Decimal dailyLimit
+        +check(Decimal amount, Decimal paidToday) LimitCheckResult
+    }
+    class Notification {
+        +Channel channel
+        +String message
+        +NotificationStatus status
+        +int attempts
+        +markSent()
+        +recordFailure()
+    }
+    class AuditRecord {
+        +UUID id
+        +String action
+        +String targetRef
+        +String reason
+        +String oldValue
+        +String newValue
+        +DateTime createdAt
+    }
+    class PaymentState {
+        &lt;&lt;enumeration&gt;&gt;
+        Initiated
+        Rejected
+        FundsHeld
+        SentToBiller
+        Completed
+        Failed
+        Unknown
+        Refunded
+    }
+    class VerificationLevel {
+        &lt;&lt;enumeration&gt;&gt;
+        Basic
+        Verified
+    }
+    class EntryType {
+        &lt;&lt;enumeration&gt;&gt;
+        TopUp
+        Hold
+        Capture
+        Release
+        Fee
+        Commission
+        Refund
+    }
+    class BillCategory {
+        &lt;&lt;enumeration&gt;&gt;
+        Electricity
+        Water
+        MobileTopUp
+        Internet
+    }
+
+    User &lt;|-- Customer
+    User &lt;|-- Agent
+    User &lt;|-- Employee
+    User "0..1" --> "0..1" Wallet : owns
+    Wallet "1" *-- "*" LedgerEntry : records
+    LedgerEntry "*" --> "0..1" Payment : caused by
+    Customer "1" --> "*" Payment : pays
+    Agent "0..1" --> "*" Payment : pays on behalf of customer
+    Payment "*" --> "1" BillerService : for
+    Payment "1" *-- "*" StateChange : history
+    Payment "1" --> "*" Notification : triggers
+    Biller "1" *-- "1..*" BillerService : offers
+    Customer "1" --> "*" BillInquiry : runs
+    BillInquiry "*" --> "1" BillerService : about
+    Promotion "*" --> "1" Biller : zero fee for
+    AuditRecord "*" --> "1" User : actor
+    Payment ..> FeeRule : fee calculated by
+    BillInquiry ..> FeeRule : fee calculated by
+    Payment ..> LimitPolicy : checked against
+    Payment --> PaymentState : state
+    StateChange --> PaymentState : from and to
+    Customer --> VerificationLevel : level
+    LimitPolicy --> VerificationLevel : applies to
+    LedgerEntry --> EntryType : type
+    Biller --> BillCategory : category
+    FeeRule --> BillCategory : applies to</pre>
+      </div>
+      <p class="caption">Copied from <code>docs/design/class-diagram.md</code>. If it does not draw, open the page with an internet connection.</p>
+
+      <h3>Why the class diagram is this way</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Design choice</th><th>Why</th><th>Requirement</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Wallet has no balance attribute.</strong> <code>availableBalance()</code> and <code>heldBalance()</code> are methods that sum the wallet's ledger entries.</td><td>The brief says you never overwrite a balance directly. If the balance were a stored field, it could drift from the ledger, and nobody could explain the number.</td><td>FR-5, NFR-4</td></tr>
+            <tr><td><strong>LedgerEntry has two amounts:</strong> <code>availableDelta</code> and <code>heldDelta</code>.</td><td>A hold is one entry: available −352.50, held +352.50. Capture and release are single entries too. Both balances come from the same list, so they always agree.</td><td>FR-3, FR-12</td></tr>
+            <tr><td><strong>Wallet ◆— LedgerEntry is composition.</strong></td><td>An entry has no meaning without its wallet, and the wallet controls how entries are added. That keeps the ledger append-only.</td><td>FR-5</td></tr>
+            <tr><td><strong>LedgerEntry → Payment is 0..1.</strong></td><td>Most entries are caused by a payment, but a top-up or commission credit is not. Zero-or-one allows both, and still links every payment movement to its payment.</td><td>FR-4, FR-17</td></tr>
+            <tr><td><strong>Abstract User with Customer, Agent and Employee.</strong> Blocking lives on User, with a <code>blockedUntil</code> time.</td><td>All three log in and can be blocked, so the shared data is written once. <code>blockedUntil</code> covers both a support block and the automatic 10-minute velocity block, with no extra class.</td><td>FR-19, FR-21</td></tr>
+            <tr><td><strong>User → Wallet is 0..1.</strong></td><td>Customers and agents have wallets (agents receive commission); employees do not.</td><td>FR-3, FR-17</td></tr>
+            <tr><td><strong>Payment holds <code>idempotencyKey</code>, <code>reference</code>, <code>state</code> and <code>retryCount</code>.</strong></td><td>The key returns the original result for a repeated request. The reference is what support searches and what the biller receives. <code>retryCount</code> enforces "up to 3 re-queries".</td><td>FR-10, FR-13, FR-20</td></tr>
+            <tr><td><strong>Every state change goes through <code>transitionTo()</code></strong>, and each change is saved as a StateChange (composition).</td><td>One method is the single place that refuses illegal transitions, such as Initiated → Completed. The StateChange list gives support the full history of a payment.</td><td>FR-11, FR-20</td></tr>
+            <tr><td><strong>Payment stores its own <code>fee</code> and <code>total</code>.</strong></td><td>If an admin changes a fee while a payment is in progress, that payment keeps the fee it was quoted (US-24, scenario 3).</td><td>FR-16, FR-24</td></tr>
+            <tr><td><strong>BillInquiry is separate from Payment.</strong></td><td>An inquiry shows the amount, fee and total but must not create a payment, for example when the meter number is not found (US-8).</td><td>FR-8</td></tr>
+            <tr><td><strong>One FeeRule class with a <code>FeeType</code></strong> and fields for fixed, percentage, minimum and tiered fees.</td><td>The four fee rules in section 2.6 become data, not code, so an admin can change them without redeploying. In Phase 2 the calculation becomes the Strategy pattern.</td><td>FR-16, FR-24</td></tr>
+            <tr><td><strong>Promotion → Biller,</strong> with start and end dates.</td><td>The brief's promotion makes the fee zero for one chosen biller between configurable dates, which is exactly these two fields and one link.</td><td>FR-16</td></tr>
+            <tr><td><strong>LimitPolicy per VerificationLevel.</strong></td><td>Basic and verified accounts have different daily limits (5,000 and 30,000 EGP). Upgrading a customer switches policy without changing code.</td><td>FR-2, FR-18</td></tr>
+            <tr><td><strong>Biller ◆— BillerService,</strong> each service with its <code>inputFields</code>.</td><td>A biller can offer several services, and each service lists what the customer must type (meter number, phone number). A disabled biller takes its services with it.</td><td>FR-6, FR-7</td></tr>
+            <tr><td><strong>Notification with <code>status</code> and <code>attempts</code>.</strong></td><td>A failed SMS is retried 3 times and then marked undelivered. A notification is its own object, so its failure never touches the payment.</td><td>FR-22, FR-23</td></tr>
+            <tr><td><strong>AuditRecord → User (actor),</strong> with action, reason, old value and new value.</td><td>"Who, when and why" for every money movement and admin action, including the before and after of a fee change.</td><td>FR-25, NFR-4</td></tr>
+            <tr><td><strong>Dashed arrows (..&gt;) to FeeRule and LimitPolicy.</strong></td><td>Payment and BillInquiry use these rules to calculate or check, but do not own them. A dependency arrow says that. A solid association would wrongly suggest each payment keeps its own rule.</td><td>—</td></tr>
+            <tr><td><strong>Every money field is <code>Decimal</code>.</strong></td><td>Brief rule: exact decimal types, never floating point.</td><td>Section 2.6</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>What I deliberately left out</h3>
+        <ul>
+          <li><strong>No repository, controller or design-pattern classes.</strong> This is a domain diagram: it shows the business concepts, not the code structure. Patterns come in Phase 2.</li>
+          <li><strong>No separate Commission class.</strong> Commission is a ledger entry of type <code>Commission</code> credited to the agent's wallet, so it is already recorded and audited.</li>
+          <li><strong>No fraud-rule or velocity class.</strong> The velocity block is stored as <code>blockedUntil</code> on User. The chain of fraud checks is behaviour, designed in Phase 2.</li>
+          <li><strong>No reconciliation classes.</strong> The prompt asked for every Must requirement, and reconciliation (FR-26) is a Should. It will be added when that module is designed.</li>
+        </ul>
+        <p class="why"><strong>Why:</strong> the prompt rule was "do not create a class unless you can state its single responsibility". Fewer classes make the diagram easier to check against the requirements.</p>
+      </div>
+
+      <div class="card">
+        <h3>The AI error I fixed</h3>
+        <p>The AI's first version left FeeRule, LimitPolicy and the four enumerations with no relationship lines, so they looked like forgotten classes. I asked for dependency arrows only where a class uses another, with nothing else changed. I kept one extra arrow the AI added, BillInquiry → FeeRule, because the inquiry has to show the fee (FR-8). Prompt-log entries 7 and 8.</p>
+      </div>
+
+      <h3 id="yara">Yara Ayman · DevOps and Containerisation</h3>
+      <div class="card"><p class="caption"><em>To be added by Yara:</em> user stories US-1 to US-7, Dockerfile and Docker Compose, use-case diagram. For each: what, why, and the diagram.</p></div>
+
+      <h3 id="alaa">Alaa Mamdouh · Quality, CI and Interaction Design</h3>
+      <div class="card"><p class="caption"><em>To be added by Alaa:</em> user stories US-22 to US-28, CI workflow, FastAPI skeleton and first test, both sequence diagrams. For each: what, why, and the diagram.</p></div>
+
+      <h3 id="arwa">Arwa Bashier · Data and Behaviour Design</h3>
+      <div class="card"><p class="caption"><em>To be added by Arwa:</em> user stories US-15 to US-21, payment state diagram, ER diagram. For each: what, why, and the diagram.</p></div>
+    </section>
+
+    <footer>
+      PayLink · CS352 Advanced Software Engineering · Phase 1 documentation. Source of truth: the <code>phase-1</code> tag of the team repository.
+    </footer>
+  </main>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btn = document.getElementById('themeBtn');
+    try {
+      var saved = localStorage.getItem('paylink-theme');
+      if (saved) root.setAttribute('data-theme', saved);
+    } catch (e) {}
+    btn.addEventListener('click', function () {
+      var current = root.getAttribute('data-theme');
+      var isDark = current ? current === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var next = isDark ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('paylink-theme', next); } catch (e) {}
+      renderDiagrams();
+    });
+
+    var sources = [];
+    function renderDiagrams() {
+      if (!window.mermaid) return;
+      var nodes = document.querySelectorAll('pre.mermaid');
+      nodes.forEach(function (n, i) {
+        if (sources[i] === undefined) sources[i] = n.textContent;
+        n.removeAttribute('data-processed');
+        n.innerHTML = '';
+        n.textContent = sources[i];
+      });
+      var dark = (root.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+      window.mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral' });
+      window.mermaid.run({ nodes: nodes }).catch(function () {});
+    }
+    window.addEventListener('load', renderDiagrams);
+  })();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+</body>
+</html>
