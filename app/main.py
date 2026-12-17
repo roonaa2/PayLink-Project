@@ -7,12 +7,17 @@ from app.biller_catalog.router import router as catalog_router
 from app.biller_integration.callbacks import CallbackStore, create_callback_router
 from app.biller_integration.factory import build_biller_factory
 from app.fees.router import router as fees_router
+from app.payments.errors import PaymentError
+from app.payments.integrations import payments_running
+from app.payments.router import payment_error_handler
+from app.payments.router import router as payments_router
 
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
     app_instance.state.biller_factory = build_biller_factory()
-    yield
+    async with payments_running(app_instance):
+        yield
     await app_instance.state.biller_factory.close_all()
 
 
@@ -22,6 +27,8 @@ callback_store = CallbackStore(os.getenv("CALLBACK_DB_PATH", "data/biller_callba
 app.include_router(fees_router)
 app.include_router(catalog_router)
 app.include_router(create_callback_router(callback_store))
+app.include_router(payments_router)
+app.add_exception_handler(PaymentError, payment_error_handler)
 
 
 @app.get("/")

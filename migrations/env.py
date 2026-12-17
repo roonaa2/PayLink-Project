@@ -20,6 +20,7 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 from app.biller_catalog import models  # noqa: F401
 from app.database import DATABASE_URL, Base
+from app.payments import models as payment_models  # noqa: F401
 
 config.set_main_option("sqlalchemy.url", DATABASE_URL)
 target_metadata = Base.metadata

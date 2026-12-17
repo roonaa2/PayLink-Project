@@ -865,8 +865,216 @@
 <li><strong>A build script plus a GitHub Action.</strong> <code>scripts/build_site.py</code> turns the notes into one HTML page. The <code>Docs site</code> workflow runs it on every push and publishes the result from <code>main</code>, so the site is always current without anyone updating it by hand.</li>
 <li><strong>The generated page is not committed.</strong> Only the sources are in Git, so there is one source of truth and no stale copy.</li>
 </ul>
+<h5>2026-12-17 · Payment Processing work plan</h5>
+<p>An ordered plan for the Payment Processing module, built around the Phase 2 grading.</p>
+<ul>
+<li><strong>Interfaces agreed before any code.</strong> Payment Processing calls the wallet, fees, fraud checks, billers and notifications. Fixing those function names first lets all four of us build in parallel against fakes.</li>
+<li><strong>State machine and idempotency first, with TDD.</strong> They protect the most marks: FR-10, FR-11, hard case 1, and the "failing test → code → cleanup" commit evidence the brief asks for.</li>
+<li><strong>A simple version written before each pattern.</strong> The pattern note needs the "code before", so I write the naive version first, then refactor it into State (payment life cycle) and Command (re-queries of Unknown payments).</li>
+<li><strong>A cut list for running out of time.</strong> The load test, refund endpoints (FR-27 is a Could) and the Command pattern go first; the state machine, idempotency and hard cases 1–3 are never cut.</li>
+</ul>
+<h5>2026-12-17 · Shared libraries for Phase 2</h5>
+<p>Pinned the libraries the team agreed on, so every module is built with the same tools.</p>
+<ul>
+<li><strong><code>requirements.txt</code> (runtime, used by the Docker image):</strong> FastAPI, SQLAlchemy 2 with psycopg 3, Alembic, pydantic-settings, httpx, pika (RabbitMQ) and APScheduler.</li>
+<li><strong><code>requirements-dev.txt</code> (tests and tools):</strong> pytest, pytest-cov, ruff, Locust, plus everything in <code>requirements.txt</code>. CI now installs from this file instead of its own list.</li>
+<li><strong>Exact versions (<code>==</code>).</strong> Four people build modules at the same time; pinned versions mean code that works on one laptop works on the others and in CI.</li>
+<li><strong>Sync SQLAlchemy, real PostgreSQL in tests, RabbitMQ and APScheduler.</strong> Sync code is simpler to write and explain at the discussion; row locks on PostgreSQL protect hard case 4; RabbitMQ is the broker for Notifications and Reconciliation; APScheduler runs the 1/5/15-minute re-queries without the weight of Celery.</li>
+</ul>
 <blockquote>
-<p><strong>AI vs. me:</strong> Claude designed and wrote the script, workflow and template. I chose the approach (one file per member, automatic rebuild) and the role-based structure, and checked the result in the browser.</p>
+<p><strong>AI vs. me:</strong> Claude proposed the libraries and the reasons. I approved the list and shared it with the team to agree on.</p>
+</blockquote>
+<h5>2026-12-17 · Merged Alaa's database and fees work into my branch</h5>
+<p>Brought <code>main</code> (with Alaa's catalog, fees, notifications, database and migrations) into my branch before starting Payment Processing, so I build on the real shared code.</p>
+<ul>
+<li><strong>Combined the two requirements lists.</strong> Alaa's list had no versions; mine was pinned. I kept the pins and added the packages her code needs: <code>python-dotenv</code> (used by <code>app/database.py</code>) and <code>httpx2</code> (needed by the FastAPI test client, in <code>requirements-dev.txt</code>). <code>pytest</code> moved to the dev file so the Docker image stays small.</li>
+<li><strong>Checked it works.</strong> In a clean environment the pinned versions install together, and all 27 existing tests pass.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> Claude resolved the merge conflicts and ran the checks. I asked for the update from <code>main</code> and review the result before pushing.</p>
+</blockquote>
+<h5>2026-12-17 · Payment Processing module</h5>
+<p>The part of PayLink that runs a payment from start to finish. It does not keep money or talk to billers itself: it calls the other modules in the right order and records what happened. Code: <code>app/payments/</code>. Tests: <code>tests/payments/</code>.</p>
+<h6>How one payment runs</h6>
+<div class="mermaid-box"><pre class="mermaid">sequenceDiagram
+    participant C as Customer
+    participant P as Payment Processing
+    participant W as Wallet
+    participant B as Biller
+    participant N as Notifications
+    C-&gt;&gt;P: POST /payments + Idempotency-Key
+    P-&gt;&gt;P: key used before? return that payment
+    P-&gt;&gt;W: hold amount + fee
+    Note over P,W: saved as SENT_TO_BILLER before the biller is called
+    P-&gt;&gt;B: pay (10 s limit)
+    alt biller confirms
+        P-&gt;&gt;W: capture the hold
+        P-&gt;&gt;N: completed
+    else biller refuses
+        P-&gt;&gt;W: release the hold
+        P-&gt;&gt;N: failed, with the reason
+    else no answer
+        Note over P: UNKNOWN, money stays held
+        P-&gt;&gt;B: ask again after 1, 5 and 15 minutes
+    end
+</pre></div>
+<h6>What each file does</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>states.py</code></td>
+<td>The life cycle: which moves are allowed (State pattern)</td>
+</tr>
+<tr>
+<td><code>models.py</code></td>
+<td>Tables <code>payments</code>, <code>state_changes</code>, <code>refund_requests</code></td>
+</tr>
+<tr>
+<td><code>service.py</code></td>
+<td>The steps: inquiry, pay, re-query, search</td>
+</tr>
+<tr>
+<td><code>commands.py</code></td>
+<td>Background work on unclear payments (Command pattern)</td>
+</tr>
+<tr>
+<td><code>refunds.py</code></td>
+<td>The customer asks for a refund, support decides</td>
+</tr>
+<tr>
+<td><code>router.py</code></td>
+<td>The six REST endpoints</td>
+</tr>
+<tr>
+<td><code>ports.py</code></td>
+<td>What this module needs from the wallet, accounts, catalog and fees</td>
+</tr>
+<tr>
+<td><code>integrations.py</code></td>
+<td>The only file that touches the other modules' code</td>
+</tr>
+<tr>
+<td><code>stand_ins.py</code></td>
+<td>A pretend wallet, until the real one is on <code>main</code></td>
+</tr>
+</tbody>
+</table></div>
+<h6>Why it is built this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hold the money before calling the biller</strong></td>
+<td>Otherwise the customer could spend it elsewhere while the biller is being paid</td>
+<td>FR-12</td>
+</tr>
+<tr>
+<td><strong>Each state is a class that refuses everything by default</strong></td>
+<td>A forgotten rule then means "not allowed", the safe mistake for money. See <code>docs/patterns/state-payment-life-cycle.md</code></td>
+<td>FR-11</td>
+</tr>
+<tr>
+<td><strong>Only a clear refusal means Failed</strong></td>
+<td>A timeout or lost connection does not prove that the biller was not paid, so it becomes Unknown and the money stays held</td>
+<td>FR-13, hard case 2</td>
+</tr>
+<tr>
+<td><strong>If the biller refuses our re-query, the payment stays Unknown</strong></td>
+<td>Refusing a question is not refusing a payment. Guessing could refund a paid bill</td>
+<td>FR-13</td>
+</tr>
+<tr>
+<td><strong>The idempotency key is UNIQUE in the database</strong></td>
+<td>Checking first is not enough: two requests can check at the same moment. The database lets only one be saved</td>
+<td>FR-10, hard case 1</td>
+</tr>
+<tr>
+<td><strong>Same key with a different amount or customer is refused (409)</strong></td>
+<td>It is a mistake in the app, and it must not show one customer another customer's payment</td>
+<td>FR-10</td>
+</tr>
+<tr>
+<td><strong>The state and the money change in one transaction</strong></td>
+<td>If one part fails, both are undone, so they never disagree</td>
+<td>FR-11, FR-12</td>
+</tr>
+<tr>
+<td><strong>No transaction is open while the biller is answering</strong></td>
+<td>A 10-second biller would keep a database connection busy for 10 seconds</td>
+<td>NFR-3</td>
+</tr>
+<tr>
+<td><strong>The next re-query time is saved in the database</strong></td>
+<td>A timer in memory would be lost in a restart</td>
+<td>FR-13</td>
+</tr>
+<tr>
+<td><strong>A server process claims a payment before re-querying it</strong></td>
+<td>With several processes, two could ask at once and waste the three tries</td>
+<td>FR-13, NFR-3</td>
+</tr>
+<tr>
+<td><strong>A payment with no callback for 5 minutes becomes Unknown</strong></td>
+<td>Otherwise a lost callback, or a crash in the middle, would hold the money forever</td>
+<td>FR-13, FR-14</td>
+</tr>
+<tr>
+<td><strong>Notifications are sent after the payment is saved, from another thread</strong></td>
+<td>A broken SMS or broker can never break or slow a payment</td>
+<td>Hard case 5</td>
+</tr>
+<tr>
+<td><strong>The other modules are behind interfaces (<code>ports.py</code>)</strong></td>
+<td>I could build and test before the wallet was ready. Connecting it changes one file</td>
+<td>Maintainability</td>
+</tr>
+<tr>
+<td><strong>A refunded payment stays Completed</strong></td>
+<td>The brief makes Completed final, so the refund request has its own status</td>
+<td>FR-27</td>
+</tr>
+<tr>
+<td><strong>An approved refund returns the amount, not the fee</strong></td>
+<td>FR-27 says "the amount is credited". PayLink did do the work the fee pays for</td>
+<td>FR-27</td>
+</tr>
+</tbody>
+</table></div>
+<h6>What is different from the Phase 1 design</h6>
+<ul>
+<li><strong>One <code>account_ref</code> column instead of the <code>payment_inputs</code> table.</strong> Every biller adapter takes exactly one customer reference.</li>
+<li><strong>No <code>allowed_transitions</code> table.</strong> The rules are in the state classes, so there is one place to change them, and the tests check all 56 state and action pairs.</li>
+<li><strong><code>biller_code</code> instead of a foreign key to the catalog.</strong> Each module owns its own tables.</li>
+</ul>
+<h6>How it was tested</h6>
+<ul>
+<li><strong>TDD for three features:</strong> the life cycle, idempotency and re-queries each began with a failing test, then simple code, then a refactoring with the same tests.</li>
+<li><strong>Hard cases:</strong> 1 and idempotency in <code>test_idempotency.py</code>, 2 and 3 in <code>test_pay_flow.py</code>, re-queries in <code>test_requery.py</code>.</li>
+<li><strong>On PostgreSQL too.</strong> SQLite handles simultaneous requests differently, so the two tests about simultaneous work run only when <code>TEST_DATABASE_URL</code> points to a PostgreSQL database.</li>
+<li><strong>With the real mock billers:</strong> 20 identical requests gave one payment; a 12-second ElectroCo became Unknown after 10.1 seconds and Completed after the re-query; AquaCo refused a payment above the bill and the money came back; TopUpNet completed through its callback.</li>
+</ul>
+<h6>Load test (NFR-3)</h6>
+<p>The target of 100 payments per second was <strong>not reached</strong> on one laptop: 38 with one server process and 62 with four, with no lost or double payments. The limit is processor time, and the laptop was also running the load generator, the database and the billers. Full numbers and next steps: <code>docs/reports/load-test.md</code>.</p>
+<h6>Not finished</h6>
+<ul>
+<li>The wallet, limits and phone numbers are stand-ins until the Accounts module is on <code>main</code>.</li>
+<li>The endpoints have no login or role check yet, so anyone can decide a refund.</li>
+<li>The agent's commission is not credited yet.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 13).</p>
 </blockquote>
 </article>
 <article class="contrib" id="arwa-bashier">
@@ -881,7 +1089,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>dbd2e5b</code> on 2026-12-16 20:48 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>3ab9bcf</code> on 2026-12-17 20:10 UTC.
     </footer>
   </main>
 </div>

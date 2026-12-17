@@ -2,6 +2,7 @@
 import asyncio
 import os
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -12,11 +13,13 @@ from sqlalchemy.pool import StaticPool
 from app.biller_integration.base import BillerAdapter
 from app.biller_integration.factory import BillerFactory
 from app.biller_integration.models import InquiryResult, PaymentResult, PaymentStatus
-from app.payments.models import Payment, StateChange
+from app.payments.config import PaymentSettings
+from app.payments.models import Payment, RefundRequest, StateChange, utc_now
 from app.payments.ports import BillerInfo, InsufficientFunds, Modules
+from app.payments.refunds import RefundService
 from app.payments.service import PaymentRequest, PaymentService
 
-TABLES = [Payment.__table__, StateChange.__table__]
+TABLES = [Payment.__table__, StateChange.__table__, RefundRequest.__table__]
 
 
 class FakeWallet:
@@ -39,6 +42,9 @@ class FakeWallet:
 
     def release_hold(self, payment_id):
         self.available += self.holds.pop(payment_id)
+
+    def refund(self, customer_id, amount, payment_id):
+        self.available += amount
 
 
 class FakeAccounts:
@@ -103,14 +109,25 @@ class PayLink:
         self.accounts = FakeAccounts()
         self.biller = FakeBiller()
         self.events = []
+
+        def connect(db):
+            return Modules(self.wallet, self.accounts, FakeCatalog(), FakeFees())
+
         self.service = PaymentService(
             sessions=sessions,
-            connect=lambda db: Modules(self.wallet, self.accounts, FakeCatalog(), FakeFees()),
+            connect=connect,
             billers=BillerFactory({"ELECTROCO": self.biller}),
             notify=self.events.append,
-            biller_timeout_seconds=0.10,
+            settings=PaymentSettings(biller_timeout_seconds=0.10),
+            clock=lambda: utc_now() + self.time_passed,
         )
+        self.refunds = RefundService(sessions, connect, self.events.append)
+        self.time_passed = timedelta(0)
         self.customer_id = uuid.uuid4()
+
+    def wait(self, **time):
+        """Move the clock forward, so a 15-minute wait takes no time in a test."""
+        self.time_passed += timedelta(**time)
 
     def request(self, amount="350.00", key=None, **changes) -> PaymentRequest:
         details = {

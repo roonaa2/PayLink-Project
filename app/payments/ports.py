@@ -36,6 +36,9 @@ class Wallet(Protocol):
     def release_hold(self, payment_id: uuid.UUID) -> None:
         """The payment failed: the held money becomes available again."""
 
+    def refund(self, customer_id: uuid.UUID, amount: Decimal, payment_id: uuid.UUID) -> None:
+        """Support approved a refund of a completed payment: add the money back."""
+
 
 class Accounts(Protocol):
     """Owner: Accounts and Wallet (limits, velocity and blocking)."""

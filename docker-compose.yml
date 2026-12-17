@@ -12,6 +12,7 @@ services:
       TOPUPNET_URL: http://mock-billers:9000/topupnet
       TOPUPNET_CALLBACK_URL: http://backend:8000/callbacks/topupnet
       BILLER_TIMEOUT_SECONDS: ${BILLER_TIMEOUT_SECONDS:-10}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
     depends_on:
       db:
         condition: service_healthy

@@ -4,6 +4,7 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from fastapi.concurrency import run_in_threadpool
@@ -14,25 +15,22 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.biller_integration.errors import BillerError, BillerRejected
 from app.biller_integration.factory import BillerFactory
 from app.biller_integration.models import PaymentResult, PaymentStatus
-from app.notifications import PaymentEvent
 
-from .models import Payment
+from .config import PaymentSettings
+from .errors import (
+    AmountNeeded,
+    BillerNotAnswering,
+    BillerNotFound,
+    BillNotFound,
+    IdempotencyConflict,
+    PaymentNotFound,
+)
+from .events import Notify, tell_customer
+from .models import Payment, utc_now
 from .ports import ConnectModules, InsufficientFunds
 from .states import PaymentState
 
 log = logging.getLogger("payments")
-
-
-class BillerNotFound(Exception):
-    """The biller is not in the catalog, is disabled, or has no integration."""
-
-
-class IdempotencyConflict(Exception):
-    """The idempotency key was already used for a different request."""
-
-
-class PaymentNotFound(Exception):
-    """No payment has this reference."""
 
 
 @dataclass(frozen=True)
@@ -46,10 +44,19 @@ class PaymentRequest:
     def is_same_as(self, payment: Payment) -> bool:
         return (
             payment.customer_id == self.customer_id
-            and payment.biller_code == self.biller_code
+            and payment.biller_code.upper() == self.biller_code.upper()
             and payment.account_ref == self.account_ref
             and payment.amount == self.amount
         )
+
+
+@dataclass(frozen=True)
+class Quote:
+    biller_code: str
+    account_ref: str
+    amount: Decimal
+    fee: Decimal
+    total: Decimal
 
 
 @dataclass(frozen=True)
@@ -66,14 +73,42 @@ class PaymentService:
         sessions: sessionmaker[Session],
         connect: ConnectModules,
         billers: BillerFactory,
-        notify: Callable[[PaymentEvent], None],
-        biller_timeout_seconds: float,
+        notify: Notify,
+        settings: PaymentSettings,
+        clock: Callable[[], datetime] = utc_now,
     ):
         self.sessions = sessions
         self.connect = connect
         self.billers = billers
         self.notify = notify
-        self.biller_timeout_seconds = biller_timeout_seconds
+        self.settings = settings
+        self.clock = clock
+
+    async def inquire(
+        self, biller_code: str, account_ref: str, amount: Decimal | None = None
+    ) -> Quote:
+        """Amount, fee and total before paying. Nothing is saved."""
+        adapter = self._adapter(biller_code)
+        try:
+            async with asyncio.timeout(self.settings.biller_timeout_seconds):
+                bill = await adapter.inquire(account_ref)
+        except BillerRejected as refusal:
+            raise BillNotFound(str(refusal)) from refusal
+        except (TimeoutError, BillerError) as problem:
+            raise BillerNotAnswering(biller_code) from problem
+        amount = bill.amount or amount  # A prepaid top-up has no bill: the customer chooses.
+        if not amount:
+            raise AmountNeeded(biller_code)
+        return await run_in_threadpool(self._quote, biller_code, account_ref, amount)
+
+    def _quote(self, biller_code: str, account_ref: str, amount: Decimal) -> Quote:
+        with self.sessions() as db:
+            modules = self.connect(db)
+            biller = modules.catalog.find_active(biller_code)
+            if biller is None:
+                raise BillerNotFound(biller_code)
+            fee = modules.fees.fee_for(biller, amount)
+        return Quote(biller.code, account_ref, amount, fee, amount + fee)
 
     async def pay(self, request: PaymentRequest) -> Payment:
         """Hold the money, ask the biller, then capture or release.
@@ -82,7 +117,7 @@ class PaymentService:
         so a slow biller never keeps a database connection or a row lock busy.
         """
         adapter = self._adapter(request.biller_code)
-        payment, is_new = await run_in_threadpool(self._accept_once, request)
+        payment, is_new = await run_in_threadpool(self._accept, request)
         if not is_new or payment.state != PaymentState.SENT_TO_BILLER:
             return payment
         outcome = await self._ask(
@@ -90,11 +125,74 @@ class PaymentService:
         )
         return await run_in_threadpool(self.apply_outcome, payment.reference, outcome)
 
+    def get(self, reference: str) -> Payment:
+        with self.sessions() as db:
+            return self._find(db, reference)
+
+    def search(
+        self,
+        reference: str | None,
+        customer_id: uuid.UUID | None,
+        state: PaymentState | None,
+        limit: int,
+    ) -> list[Payment]:
+        query = select(Payment).order_by(Payment.created_at.desc()).limit(limit)
+        if reference:
+            query = query.where(Payment.reference.startswith(reference.upper(), autoescape=True))
+        if customer_id:
+            query = query.where(Payment.customer_id == customer_id)
+        if state:
+            query = query.where(Payment.state == state)
+        with self.sessions() as db:
+            return list(db.scalars(query))
+
+    async def requery(self, reference: str) -> Payment:
+        """Ask the biller what happened to an Unknown payment.
+
+        Unlike pay(), an error here never means FAILED: refusing our question is not the
+        same as refusing the payment, and a wrong guess would refund a paid bill.
+        """
+        payment = await run_in_threadpool(self._claim_requery, reference)
+        if payment is None:
+            return await run_in_threadpool(self.get, reference)
+        try:
+            async with asyncio.timeout(self.settings.biller_timeout_seconds):
+                adapter = self._adapter(payment.biller_code)
+                result = await adapter.query_payment_status(reference)
+            outcome = Outcome(result.status, result.message)
+        except Exception as problem:
+            log.warning("re-query of %s failed", reference, exc_info=True)
+            outcome = Outcome(PaymentStatus.UNKNOWN, str(problem))
+        return await run_in_threadpool(self.apply_outcome, reference, outcome)
+
+    def due_for_requery(self) -> list[str]:
+        return self._references(*self._requery_is_due())
+
+    def _requery_is_due(self):
+        return Payment.state == PaymentState.UNKNOWN, Payment.next_requery_at <= self.clock()
+
+    def _claim_requery(self, reference: str) -> Payment | None:
+        """Let only one server process ask. If it crashes, the payment is due again later."""
+        with self.sessions.begin() as db:
+            query = select(Payment).where(Payment.reference == reference, *self._requery_is_due())
+            payment = db.scalar(query.with_for_update())
+            if payment is not None:
+                lease = timedelta(seconds=2 * self.settings.biller_timeout_seconds)
+                payment.next_requery_at = self.clock() + lease
+            return payment
+
+    def waiting_too_long(self) -> list[str]:
+        limit = self.clock() - timedelta(seconds=self.settings.payment_callback_wait_seconds)
+        return self._references(
+            Payment.state == PaymentState.SENT_TO_BILLER, Payment.state_changed_at <= limit
+        )
+
     def apply_outcome(self, reference: str, outcome: Outcome) -> Payment:
         """Move the payment and its money together, in one transaction."""
         with self.sessions.begin() as db:
             payment = self._find(db, reference, lock=True)
-            if outcome.status == PaymentStatus.ACCEPTED:
+            accepted = outcome.status == PaymentStatus.ACCEPTED
+            if accepted and payment.state != PaymentState.UNKNOWN:
                 return payment  # The biller will call us back later.
             if payment.is_final:
                 log.warning("late %s ignored: %s is %s", outcome.status, reference, payment.state)
@@ -107,11 +205,25 @@ class PaymentService:
                 payment.fail(outcome.message)
                 modules.wallet.release_hold(payment.id)
                 payment.refund("Held money returned to the wallet")
-            elif payment.state == PaymentState.SENT_TO_BILLER:
-                payment.mark_unknown(outcome.message)  # The money stays held.
+            else:
+                self._still_unclear(payment, outcome)  # The money stays held.
             phone = modules.accounts.phone_of(payment.customer_id)
         self._tell_customer(payment, phone, outcome)
         return payment
+
+    def _still_unclear(self, payment: Payment, outcome: Outcome) -> None:
+        """Plan the next question, or stop asking and leave it to reconciliation."""
+        if payment.state == PaymentState.SENT_TO_BILLER:
+            payment.mark_unknown(outcome.message)
+        else:
+            payment.retry_count += 1
+        times = (0, *self.settings.payment_requery_seconds)
+        tries = payment.retry_count
+        if tries + 1 < len(times):
+            wait = timedelta(seconds=times[tries + 1] - times[tries])
+            payment.next_requery_at = self.clock() + wait
+        else:
+            payment.next_requery_at = None
 
     def _accept(self, request: PaymentRequest) -> tuple[Payment, bool]:
         """Return the payment for this request, and True if this call created it.
@@ -180,7 +292,7 @@ class PaymentService:
     async def _ask(self, call: Awaitable[PaymentResult]) -> Outcome:
         """Only a clear refusal is FAILED. Silence or an error means we do not know."""
         try:
-            async with asyncio.timeout(self.biller_timeout_seconds):
+            async with asyncio.timeout(self.settings.biller_timeout_seconds):
                 result = await call
         except BillerRejected as refusal:
             return Outcome(PaymentStatus.FAILED, str(refusal))
@@ -195,17 +307,18 @@ class PaymentService:
             status = f"failed, your money is back in your wallet. Reason: {outcome.message}"
         else:
             return
-        event = PaymentEvent(payment.reference, phone, status, str(payment.total))
-        try:
-            self.notify(event)
-        except Exception:  # A broken broker must never break a finished payment.
-            log.exception("could not publish the event for %s", payment.reference)
+        tell_customer(self.notify, payment, phone, status)
 
     def _adapter(self, biller_code: str):
         try:
             return self.billers.get(biller_code)
         except ValueError as error:
             raise BillerNotFound(biller_code) from error
+
+    def _references(self, *conditions) -> list[str]:
+        with self.sessions() as db:
+            query = select(Payment.reference).where(*conditions).order_by(Payment.created_at)
+            return list(db.scalars(query))
 
     def _find(self, db: Session, reference: str, lock: bool = False) -> Payment:
         query = select(Payment).where(Payment.reference == reference)

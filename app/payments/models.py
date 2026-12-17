@@ -30,6 +30,9 @@ class Payment(Base):
     fee: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     state: Mapped[str] = mapped_column(String(15), index=True)
+    state_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    retry_count: Mapped[int] = mapped_column(default=0)
+    next_requery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     history: Mapped[list["StateChange"]] = relationship(
         order_by="StateChange.id", lazy="selectin"
@@ -77,6 +80,7 @@ class Payment(Base):
         )
         self.history.append(change)
         self.state = new_state
+        self.state_changed_at = change.changed_at
 
 
 class StateChange(Base):
@@ -90,3 +94,17 @@ class StateChange(Base):
     to_state: Mapped[str] = mapped_column(String(15))
     reason: Mapped[str] = mapped_column(String(255))
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RefundRequest(Base):
+    """A customer asks for a completed payment back; support decides (FR-27)."""
+
+    __tablename__ = "refund_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id"), unique=True)
+    reason: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(10))  # PENDING, APPROVED or REJECTED
+    decision_reason: Mapped[str | None] = mapped_column(String(255))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

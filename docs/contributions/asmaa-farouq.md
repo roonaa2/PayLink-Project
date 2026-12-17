@@ -107,3 +107,92 @@ Brought `main` (with Alaa's catalog, fees, notifications, database and migration
 - **Checked it works.** In a clean environment the pinned versions install together, and all 27 existing tests pass.
 
 > **AI vs. me:** Claude resolved the merge conflicts and ran the checks. I asked for the update from `main` and review the result before pushing.
+
+### 2026-12-17 · Payment Processing module
+
+The part of PayLink that runs a payment from start to finish. It does not keep money or talk to billers itself: it calls the other modules in the right order and records what happened. Code: `app/payments/`. Tests: `tests/payments/`.
+
+#### How one payment runs
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant P as Payment Processing
+    participant W as Wallet
+    participant B as Biller
+    participant N as Notifications
+    C->>P: POST /payments + Idempotency-Key
+    P->>P: key used before? return that payment
+    P->>W: hold amount + fee
+    Note over P,W: saved as SENT_TO_BILLER before the biller is called
+    P->>B: pay (10 s limit)
+    alt biller confirms
+        P->>W: capture the hold
+        P->>N: completed
+    else biller refuses
+        P->>W: release the hold
+        P->>N: failed, with the reason
+    else no answer
+        Note over P: UNKNOWN, money stays held
+        P->>B: ask again after 1, 5 and 15 minutes
+    end
+```
+
+#### What each file does
+
+| File | Job |
+|---|---|
+| `states.py` | The life cycle: which moves are allowed (State pattern) |
+| `models.py` | Tables `payments`, `state_changes`, `refund_requests` |
+| `service.py` | The steps: inquiry, pay, re-query, search |
+| `commands.py` | Background work on unclear payments (Command pattern) |
+| `refunds.py` | The customer asks for a refund, support decides |
+| `router.py` | The six REST endpoints |
+| `ports.py` | What this module needs from the wallet, accounts, catalog and fees |
+| `integrations.py` | The only file that touches the other modules' code |
+| `stand_ins.py` | A pretend wallet, until the real one is on `main` |
+
+#### Why it is built this way
+
+| Decision | Why | Requirement |
+|---|---|---|
+| **Hold the money before calling the biller** | Otherwise the customer could spend it elsewhere while the biller is being paid | FR-12 |
+| **Each state is a class that refuses everything by default** | A forgotten rule then means "not allowed", the safe mistake for money. See `docs/patterns/state-payment-life-cycle.md` | FR-11 |
+| **Only a clear refusal means Failed** | A timeout or lost connection does not prove that the biller was not paid, so it becomes Unknown and the money stays held | FR-13, hard case 2 |
+| **If the biller refuses our re-query, the payment stays Unknown** | Refusing a question is not refusing a payment. Guessing could refund a paid bill | FR-13 |
+| **The idempotency key is UNIQUE in the database** | Checking first is not enough: two requests can check at the same moment. The database lets only one be saved | FR-10, hard case 1 |
+| **Same key with a different amount or customer is refused (409)** | It is a mistake in the app, and it must not show one customer another customer's payment | FR-10 |
+| **The state and the money change in one transaction** | If one part fails, both are undone, so they never disagree | FR-11, FR-12 |
+| **No transaction is open while the biller is answering** | A 10-second biller would keep a database connection busy for 10 seconds | NFR-3 |
+| **The next re-query time is saved in the database** | A timer in memory would be lost in a restart | FR-13 |
+| **A server process claims a payment before re-querying it** | With several processes, two could ask at once and waste the three tries | FR-13, NFR-3 |
+| **A payment with no callback for 5 minutes becomes Unknown** | Otherwise a lost callback, or a crash in the middle, would hold the money forever | FR-13, FR-14 |
+| **Notifications are sent after the payment is saved, from another thread** | A broken SMS or broker can never break or slow a payment | Hard case 5 |
+| **The other modules are behind interfaces (`ports.py`)** | I could build and test before the wallet was ready. Connecting it changes one file | Maintainability |
+| **A refunded payment stays Completed** | The brief makes Completed final, so the refund request has its own status | FR-27 |
+| **An approved refund returns the amount, not the fee** | FR-27 says "the amount is credited". PayLink did do the work the fee pays for | FR-27 |
+
+#### What is different from the Phase 1 design
+
+- **One `account_ref` column instead of the `payment_inputs` table.** Every biller adapter takes exactly one customer reference.
+- **No `allowed_transitions` table.** The rules are in the state classes, so there is one place to change them, and the tests check all 56 state and action pairs.
+- **`biller_code` instead of a foreign key to the catalog.** Each module owns its own tables.
+
+#### How it was tested
+
+- **TDD for three features:** the life cycle, idempotency and re-queries each began with a failing test, then simple code, then a refactoring with the same tests.
+- **Hard cases:** 1 and idempotency in `test_idempotency.py`, 2 and 3 in `test_pay_flow.py`, re-queries in `test_requery.py`.
+- **On PostgreSQL too.** SQLite handles simultaneous requests differently, so the two tests about simultaneous work run only when `TEST_DATABASE_URL` points to a PostgreSQL database.
+- **With the real mock billers:** 20 identical requests gave one payment; a 12-second ElectroCo became Unknown after 10.1 seconds and Completed after the re-query; AquaCo refused a payment above the bill and the money came back; TopUpNet completed through its callback.
+
+#### Load test (NFR-3)
+
+The target of 100 payments per second was **not reached** on one laptop: 38 with one server process and 62 with four, with no lost or double payments. The limit is processor time, and the laptop was also running the load generator, the database and the billers. Full numbers and next steps: `docs/reports/load-test.md`.
+
+#### Not finished
+
+- The wallet, limits and phone numbers are stand-ins until the Accounts module is on `main`.
+- The endpoints have no login or role check yet, so anyone can decide a refund.
+- The agent's commission is not credited yet.
+
+> **AI vs. me:** Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 13).
