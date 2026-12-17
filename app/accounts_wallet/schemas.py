@@ -1,0 +1,51 @@
+from datetime import datetime
+from decimal import Decimal
+from enum import Enum
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class WalletBalanceResponse(BaseModel):
+    wallet_id: UUID
+    available: Decimal
+    held: Decimal
+
+
+class LedgerEntryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    wallet_id: UUID
+    payment_id: UUID | None
+    entry_type: str
+    available_delta: Decimal
+    held_delta: Decimal
+    description: str
+    created_at: datetime
+
+
+class TopUpSource(str, Enum):
+    SIMULATED_CARD = "SIMULATED_CARD"
+    AGENT_CASH = "AGENT_CASH"
+
+
+class TopUpRequest(BaseModel):
+    amount: Decimal = Field(gt=0)
+    source: TopUpSource
+
+
+class BlockUserRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=255)
+    actor_id: UUID
+    until: datetime | None = None
+
+
+class UnblockUserRequest(BaseModel):
+    actor_id: UUID
+
+
+class BlockStatusResponse(BaseModel):
+    user_id: UUID
+    blocked: bool
+    blocked_until: datetime | None = None
