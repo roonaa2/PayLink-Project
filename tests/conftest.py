@@ -1,20 +1,37 @@
+from __future__ import annotations
+
+import os
 import uuid
 from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session
 
-from app.accounts_wallet.models import User, Wallet
-from app.database import DATABASE_URL, Base
+if TYPE_CHECKING:
+    from app.accounts_wallet.models import User, Wallet
 
 TEST_DATABASE_NAME = "paylink_test"
+DEFAULT_TEST_DATABASE_URL = (
+    "postgresql+psycopg://paylink_user:paylink_password@localhost:5432/paylink_db"
+)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    os.environ["DATABASE_URL"] = "sqlite://"
+    os.environ["CALLBACK_DB_PATH"] = ":memory:"
 
 
 @pytest.fixture(scope="session")
 def test_engine() -> Iterator[Engine]:
-    database_url = make_url(DATABASE_URL)
+    import app.accounts_wallet.models  # noqa: F401
+    from app.database import Base
+
+    database_url = make_url(
+        os.getenv("PAYLINK_TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
+    )
     maintenance_engine = create_engine(
         database_url.set(database="postgres"),
         isolation_level="AUTOCOMMIT",
@@ -45,6 +62,8 @@ def test_engine() -> Iterator[Engine]:
 
 @pytest.fixture
 def session(test_engine: Engine) -> Iterator[Session]:
+    from app.database import Base
+
     db_session = Session(test_engine, expire_on_commit=False)
     try:
         yield db_session
@@ -59,6 +78,8 @@ def session(test_engine: Engine) -> Iterator[Session]:
 @pytest.fixture
 def make_user(session: Session) -> Callable[[str], User]:
     def factory(user_type: str) -> User:
+        from app.accounts_wallet.models import User
+
         user = User(
             name=f"Test {user_type}",
             phone=f"test-{uuid.uuid4().hex[:12]}",
@@ -74,6 +95,8 @@ def make_user(session: Session) -> Callable[[str], User]:
 @pytest.fixture
 def make_wallet(session: Session) -> Callable[[User], Wallet]:
     def factory(user: User) -> Wallet:
+        from app.accounts_wallet.models import Wallet
+
         wallet = Wallet(user_id=user.id)
         session.add(wallet)
         session.commit()

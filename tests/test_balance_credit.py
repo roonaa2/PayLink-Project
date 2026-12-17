@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.accounts_wallet.models import LedgerEntry, User, Wallet
+from app.accounts_wallet.models import LedgerEntry
 
 
 def _wallet_service(session: Session):

@@ -1,5 +1,4 @@
 services:
-
   backend:
     build: .
     container_name: paylink-backend
@@ -8,9 +7,22 @@ services:
     environment:
       # inside Docker the database host is the service name "db", not localhost
       DATABASE_URL: postgresql+psycopg://paylink_user:paylink_password@db:5432/paylink_db
+      ELECTROCO_URL: http://mock-billers:9000/electroco
+      ELECTROCO_SECRET: ${ELECTROCO_SECRET:-local-dev-secret}
+      AQUACO_URL: http://mock-billers:9000/aquaco
+      TOPUPNET_URL: http://mock-billers:9000/topupnet
+      TOPUPNET_CALLBACK_URL: http://backend:8000/callbacks/topupnet
+      BILLER_TIMEOUT_SECONDS: ${BILLER_TIMEOUT_SECONDS:-10}
     depends_on:
       db:
         condition: service_healthy
+      mock-billers:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   db:
     image: postgres:16-alpine
@@ -28,6 +40,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  mock-billers:
+    build:
+      context: .
+      dockerfile: mock_billers/Dockerfile
+    container_name: paylink-mock-billers
+    environment:
+      ELECTROCO_SECRET: ${ELECTROCO_SECRET:-local-dev-secret}
+      AQUACO_DELAY_SECONDS: ${AQUACO_DELAY_SECONDS:-2}
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    ports:
+      - "5672:5672"
+
+  worker:
+    build: .
+    command: python -m app.notifications.worker
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      - rabbitmq
+    restart: on-failure
 
 volumes:
   postgres_data:

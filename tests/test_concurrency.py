@@ -2,7 +2,6 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Barrier
-from typing import TypeAlias
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
@@ -11,7 +10,7 @@ from app.accounts_wallet.exceptions import InsufficientFunds
 from app.accounts_wallet.models import User, Wallet
 from app.accounts_wallet.service import WalletService
 
-HoldResult: TypeAlias = tuple[str, Decimal]
+type HoldResult = tuple[str, Decimal]
 
 
 def _run_concurrent_holds(

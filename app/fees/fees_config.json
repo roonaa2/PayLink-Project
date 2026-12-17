@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "electricity": {"type": "fixed", "fee": "2.50"},
+    "water": {"type": "fixed", "fee": "2.50"},
+    "mobile": {"type": "percentage", "rate": "0.015", "minimum": "1.00"},
+    "internet": {"type": "tiered", "threshold": "200.00", "low": "2.00", "high": "4.00"}
+  },
+  "commission_rate": "0.40",
+  "promotion": null
+}

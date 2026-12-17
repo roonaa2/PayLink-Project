@@ -38,6 +38,7 @@ PayLink-Project/
 - [Requirements](docs/requirements.md)
 - [Design diagrams](docs/design/)
 - [Prompt log](docs/prompt-log.md)
+- **Documentation site:** each member writes `docs/contributions/<first-last>.md` (see `_TEMPLATE.md`). The site rebuilds on every push; get it from the `docs-site` branch or the latest *Docs site* run in the Actions tab. To build it locally: `pip install markdown`, then `python scripts/build_site.py`, then open `docs/site/index.html`.
 
 ## Getting Started
 

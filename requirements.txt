@@ -4,4 +4,9 @@ sqlalchemy>=2.0
 psycopg[binary]
 alembic
 pytest
+pytest-asyncio
+pytest-cov
 httpx
+httpx2
+python-dotenv
+pika

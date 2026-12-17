@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -215,12 +215,12 @@ def test_expired_velocity_block_allows_holds_again(
         user.id,
         "Velocity limit",
         actor.id,
-        until=datetime.now(timezone.utc) + timedelta(minutes=10),
+        until=datetime.now(UTC)+ timedelta(minutes=10),
     )
     session.commit()
     assert service.is_blocked(user.id)
 
-    user.blocked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+    user.blocked_until = datetime.now(UTC) - timedelta(seconds=1)
     session.commit()
 
     assert not service.is_blocked(user.id)
