@@ -1,2 +1,10 @@
 fastapi
 uvicorn[standard]
+pytest
+httpx
+httpx2
+sqlalchemy
+alembic
+psycopg[binary]
+python-dotenv
+pika
