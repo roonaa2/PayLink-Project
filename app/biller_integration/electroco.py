@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -46,32 +47,50 @@ class ElectroCoAdapter(BillerAdapter):
         self._client = client
         self._owns_client = client is None
 
+   
     async def _post(self, path: str, payload: dict) -> dict:
         try:
             if self._client is None:
                 self._client = httpx.AsyncClient(timeout=self.timeout)
-            response = await self._client.post(
-                f"{self.base_url}{path}",
-                json=payload,
-                headers={"X-Signature": sign_payload(payload, self.secret)},
-            )
+
+            async with asyncio.timeout(self.timeout):
+                response = await self._client.post(
+                    f"{self.base_url}{path}",
+                    json=payload,
+                    headers={"X-Signature": sign_payload(payload, self.secret)},
+                )
+
             if response.status_code in (400, 409, 422):
                 raise BillerRejected(response.text or "ElectroCo rejected request")
+
             response.raise_for_status()
             data = response.json()
+
             if not isinstance(data, dict):
-                raise BillerProtocolError("ElectroCo response must be a JSON object")
+                raise BillerProtocolError(
+                    "ElectroCo response must be a JSON object"
+                )
+
             return data
-        except httpx.TimeoutException as exc:
+
+        except (httpx.TimeoutException, TimeoutError) as exc:
             raise BillerTimeout("ElectroCo response timed out") from exc
+
         except httpx.HTTPStatusError as exc:
-            raise BillerUnavailable(f"ElectroCo HTTP error {exc.response.status_code}") from exc
+            raise BillerUnavailable(
+                f"ElectroCo HTTP error {exc.response.status_code}"
+            ) from exc
+
         except httpx.RequestError as exc:
             raise BillerUnavailable("ElectroCo is unavailable") from exc
+
         except ValueError as exc:
             if isinstance(exc, BillerProtocolError):
                 raise
-            raise BillerProtocolError("ElectroCo returned invalid JSON") from exc
+            raise BillerProtocolError(
+                "ElectroCo returned invalid JSON"
+            ) from exc
+
 
     async def inquire(self, customer_reference: str) -> InquiryResult:
         data = await self._post("/v2/inquiry", {"meter_id": customer_reference})
