@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -234,7 +234,7 @@ class WalletService:
             raise InvalidOperation("User does not exist")
         return user.status == "BLOCKED" and (
             user.blocked_until is None
-            or user.blocked_until > datetime.now(timezone.utc)
+            or user.blocked_until > datetime.now(UTC)
         )
 
     def _lock_wallet(self, wallet_id: UUID) -> Wallet:
@@ -263,7 +263,7 @@ class WalletService:
             return False
         if user.blocked_until is None:
             return True
-        if user.blocked_until <= datetime.now(timezone.utc):
+        if user.blocked_until <= datetime.now(UTC):
             user.status = "ACTIVE"
             user.blocked_until = None
             self.session.flush()
@@ -286,7 +286,7 @@ class WalletService:
         return policy
 
     def _daily_holds(self, wallet_id: UUID) -> Decimal:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         end = start + timedelta(days=1)
         statement = select(

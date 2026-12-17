@@ -1,3 +1,4 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -25,7 +26,7 @@ router = APIRouter(tags=["Accounts and Wallet"])
 )
 def get_wallet_balance(
     wallet_id: UUID,
-    session: Session = Depends(get_session),
+    session: Annotated[Session, Depends(get_session)],
 ) -> WalletBalanceResponse:
     if session.get(Wallet, wallet_id) is None:
         raise HTTPException(status_code=404, detail="Wallet not found")
@@ -45,7 +46,7 @@ def get_wallet_balance(
 )
 def list_wallet_transactions(
     wallet_id: UUID,
-    session: Session = Depends(get_session),
+    session: Annotated[Session, Depends(get_session)],
 ) -> list[LedgerEntryResponse]:
     if session.get(Wallet, wallet_id) is None:
         raise HTTPException(status_code=404, detail="Wallet not found")
@@ -61,7 +62,7 @@ def list_wallet_transactions(
 def top_up_wallet(
     wallet_id: UUID,
     payload: TopUpRequest,
-    session: Session = Depends(get_session),
+    session: Annotated[Session, Depends(get_session)],
 ) -> LedgerEntryResponse:
     if session.get(Wallet, wallet_id) is None:
         raise HTTPException(status_code=404, detail="Wallet not found")
@@ -84,7 +85,7 @@ def top_up_wallet(
 def block_user(
     user_id: UUID,
     payload: BlockUserRequest,
-    session: Session = Depends(get_session),
+    session: Annotated[Session, Depends(get_session)],
 ) -> BlockStatusResponse:
     if session.get(User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -113,7 +114,7 @@ def block_user(
 def unblock_user(
     user_id: UUID,
     payload: UnblockUserRequest,
-    session: Session = Depends(get_session),
+    session: Annotated[Session, Depends(get_session)],
 ) -> BlockStatusResponse:
     if session.get(User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
