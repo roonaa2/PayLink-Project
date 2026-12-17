@@ -29,6 +29,4 @@ def home():
     return {"message": "PayLink API is running"}
 
 
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+

@@ -28,7 +28,7 @@ class TopUpNetAdapter(BillerAdapter):
         return InquiryResult(
             "TopUpNet",
             customer_reference,
-            Decimal("0"),
+            Decimal(0),
             details="Prepaid top-up; amount is supplied by customer",
         )
 

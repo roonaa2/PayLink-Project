@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 import httpx
 
@@ -15,13 +15,13 @@ def egp_to_piasters(amount: Decimal) -> int:
         raise TypeError("amount must be Decimal")
     if not amount.is_finite() or amount < 0:
         raise ValueError("amount must be finite and non-negative")
-    return int((amount * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    return int((amount * Decimal(100)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 def piasters_to_egp(amount: int) -> Decimal:
     if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
         raise ValueError("due_piasters must be a non-negative integer")
-    return (Decimal(amount) / Decimal("100")).quantize(Decimal("0.01"))
+    return (Decimal(amount) / Decimal(100)).quantize(Decimal("0.01"))
 
 
 def sign_payload(payload: dict, secret: str) -> str:

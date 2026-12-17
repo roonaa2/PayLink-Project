@@ -44,7 +44,7 @@ async def test_electroco_timeout_raises_biller_timeout(monkeypatch):
 async def test_electroco_rejects_non_positive_payment():
     adapter = ElectroCoAdapter("http://mock/electroco", "local-dev-secret")
     with pytest.raises(ValueError):
-        await adapter.pay("METER-1", Decimal("0"), "PAY-ZERO")
+        await adapter.pay("METER-1", Decimal(0), "PAY-ZERO")
 
 
 async def test_aquaco_xml_inquiry_overpayment_rejection_and_status(mock_transport, monkeypatch):
@@ -54,8 +54,8 @@ async def test_aquaco_xml_inquiry_overpayment_rejection_and_status(mock_transpor
         inquiry = await adapter.inquire("WATER-1")
         assert inquiry.amount == Decimal("120.00")
         with pytest.raises(BillerRejected):
-            await adapter.pay("WATER-1", Decimal("121"), "PAY-2")
-        paid = await adapter.pay("WATER-1", Decimal("120"), "PAY-3")
+            await adapter.pay("WATER-1", Decimal(121), "PAY-2")
+        paid = await adapter.pay("WATER-1", Decimal(120), "PAY-3")
         status = await adapter.query_payment_status("PAY-3")
     assert paid.status == PaymentStatus.COMPLETED
     assert status.status == PaymentStatus.COMPLETED
