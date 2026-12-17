@@ -78,3 +78,32 @@ A documentation website that rebuilds itself from one Markdown file per team mem
 - **The generated page is not committed.** Only the sources are in Git, so there is one source of truth and no stale copy.
 
 
+
+### 2026-12-17 · Payment Processing work plan
+
+An ordered plan for the Payment Processing module, built around the Phase 2 grading.
+
+- **Interfaces agreed before any code.** Payment Processing calls the wallet, fees, fraud checks, billers and notifications. Fixing those function names first lets all four of us build in parallel against fakes.
+- **State machine and idempotency first, with TDD.** They protect the most marks: FR-10, FR-11, hard case 1, and the "failing test → code → cleanup" commit evidence the brief asks for.
+- **A simple version written before each pattern.** The pattern note needs the "code before", so I write the naive version first, then refactor it into State (payment life cycle) and Command (re-queries of Unknown payments).
+- **A cut list for running out of time.** The load test, refund endpoints (FR-27 is a Could) and the Command pattern go first; the state machine, idempotency and hard cases 1–3 are never cut.
+
+### 2026-12-17 · Shared libraries for Phase 2
+
+Pinned the libraries the team agreed on, so every module is built with the same tools.
+
+- **`requirements.txt` (runtime, used by the Docker image):** FastAPI, SQLAlchemy 2 with psycopg 3, Alembic, pydantic-settings, httpx, pika (RabbitMQ) and APScheduler.
+- **`requirements-dev.txt` (tests and tools):** pytest, pytest-cov, ruff, Locust, plus everything in `requirements.txt`. CI now installs from this file instead of its own list.
+- **Exact versions (`==`).** Four people build modules at the same time; pinned versions mean code that works on one laptop works on the others and in CI.
+- **Sync SQLAlchemy, real PostgreSQL in tests, RabbitMQ and APScheduler.** Sync code is simpler to write and explain at the discussion; row locks on PostgreSQL protect hard case 4; RabbitMQ is the broker for Notifications and Reconciliation; APScheduler runs the 1/5/15-minute re-queries without the weight of Celery.
+
+> **AI vs. me:** Claude proposed the libraries and the reasons. I approved the list and shared it with the team to agree on.
+
+### 2026-12-17 · Merged Alaa's database and fees work into my branch
+
+Brought `main` (with Alaa's catalog, fees, notifications, database and migrations) into my branch before starting Payment Processing, so I build on the real shared code.
+
+- **Combined the two requirements lists.** Alaa's list had no versions; mine was pinned. I kept the pins and added the packages her code needs: `python-dotenv` (used by `app/database.py`) and `httpx2` (needed by the FastAPI test client, in `requirements-dev.txt`). `pytest` moved to the dev file so the Docker image stays small.
+- **Checked it works.** In a clean environment the pinned versions install together, and all 27 existing tests pass.
+
+> **AI vs. me:** Claude resolved the merge conflicts and ran the checks. I asked for the update from `main` and review the result before pushing.
