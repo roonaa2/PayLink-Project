@@ -113,8 +113,7 @@ class LedgerEntry(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     wallet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("wallets.id"))
-    # TODO: add ForeignKey("payments.id") in a later migration, once the Payment module's
-    # payments table exists. Kept as a plain column for now so your migration can run first.
+     # TODO: add ForeignKey("payments.id") once the Payments table exists (owned by Payment Processing)
     payment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     entry_type: Mapped[str] = mapped_column(String(15))
     available_delta: Mapped[Decimal] = mapped_column(Money)
