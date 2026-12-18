@@ -42,6 +42,7 @@ PayLink-Project/
 
 - [Requirements](docs/requirements.md)
 - [Design diagrams](docs/design/)
+- [Architecture decision records (ADRs)](docs/adr/)
 - [Prompt log](docs/prompt-log.md)
 - **Documentation site:** each member writes `docs/contributions/<first-last>.md` (see `_TEMPLATE.md`). The site rebuilds on every push; get it from the `docs-site` branch or the latest *Docs site* run in the Actions tab. To build it locally: `pip install markdown`, then `python scripts/build_site.py`, then open `docs/site/index.html`.
 
@@ -95,6 +96,25 @@ curl -X POST http://localhost:8000/billers -H "Content-Type: application/json" -
 ```bash
 docker compose down      # stop, keep the data
 docker compose down -v   # stop and delete the database (the next start is empty)
+```
+
+### Rollback a deployment
+
+If a new commit on `main` fails health checks or introduces a regression after deploying:
+
+1. Find the last healthy commit or tag (for example `git log --oneline -n 5`).
+2. Check out that revision and rebuild/restart the stack without removing the `postgres_data` volume:
+
+```bash
+git checkout <last-good-commit-or-tag>
+docker compose up -d --build --wait
+curl -fsS http://localhost:8000/health
+```
+
+3. If the failed release applied a breaking database migration, revert one Alembic revision before starting the older version:
+
+```bash
+docker compose run --rm migrate alembic downgrade -1
 ```
 
 ### Run the tests
