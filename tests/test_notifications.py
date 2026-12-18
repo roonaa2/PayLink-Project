@@ -1,6 +1,6 @@
 from app.notifications import ChannelObserver, PaymentEvent, PaymentEvents
 
-EVENT = PaymentEvent(payment_id=1, phone="01000000000", status="completed", amount="350.00")
+EVENT = PaymentEvent(payment_id="PL-1", phone="01000000000", status="completed", amount="350.00")
 
 
 class FakeProvider:

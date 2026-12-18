@@ -12,7 +12,7 @@ router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
 
 @router.get("")
-def notification_status(payment_id: int, db: Annotated[Session, Depends(get_db)]):
+def notification_status(payment_id: str, db: Annotated[Session, Depends(get_db)]):
     query = (
         select(NotificationLog)
         .where(NotificationLog.payment_id == payment_id)

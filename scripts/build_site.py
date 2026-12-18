@@ -110,6 +110,10 @@ def render_member(slug: str, name: str) -> str:
         )
     md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists"])
     body = postprocess(md.convert(preprocess(path.read_text(encoding="utf-8"))))
+    if not body.lstrip().startswith("<h3"):
+        # The file has no "# Name" title, so add one: otherwise the section looks like
+        # part of the member before it.
+        body = f"<h3>{html.escape(name)}</h3>\n{body}"
     return f'<article class="contrib" id="{slug}">\n{body}\n</article>'
 
 

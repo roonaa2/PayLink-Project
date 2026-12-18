@@ -24,7 +24,7 @@ from app.accounts_wallet.models import (
     Wallet,
 )
 
-_CREDIT_ENTRY_TYPES = frozenset({"TOPUP", "COMMISSION", "REFUND"})
+_CREDIT_ENTRY_TYPES = frozenset({"TOPUP", "COMMISSION", "REFUND", "FEE"})  # FEE: PayLink income
 COMPANY_FEE_USER_PHONE = "PAYLINK-FEE-INCOME"
 VELOCITY_PAYMENT_THRESHOLD = int(
     os.getenv("PAYLINK_VELOCITY_PAYMENT_THRESHOLD", "5")
@@ -106,7 +106,7 @@ class WalletService:
         if not amount.is_finite() or amount <= 0:
             raise ValueError("amount must be greater than zero")
         if entry_type not in _CREDIT_ENTRY_TYPES:
-            raise ValueError("entry_type must be TOPUP, COMMISSION, or REFUND")
+            raise ValueError("entry_type must be TOPUP, COMMISSION, REFUND, or FEE")
 
         if payment_id is not None:
             self._lock_wallet(wallet_id)

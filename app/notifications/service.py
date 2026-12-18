@@ -8,7 +8,7 @@ MAX_RETRIES = 3
 
 @dataclass(frozen=True)
 class PaymentEvent:
-    payment_id: int
+    payment_id: str  # the payment reference, e.g. "PL-F68EA2D8282A"
     phone: str
     status: str
     amount: str

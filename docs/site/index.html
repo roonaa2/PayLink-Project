@@ -526,8 +526,253 @@
 <!-- CONTRIBUTIONS:START -->
 <ul class="contrib-list"><li><a href="#yara-ayman">Yara Ayman</a></li><li><a href="#asmaa-farouq">Asmaa Farouq</a></li><li><a href="#arwa-bashier">Arwa Bashier</a></li><li><a href="#alaa-mamdouh">Alaa Mamdouh</a></li></ul>
 <article class="contrib" id="yara-ayman">
-<h3>Yara Ayman</h3>
-<p class="pending">Not added yet. Yara adds <code>docs/contributions/yara-ayman.md</code>, using <code>_TEMPLATE.md</code> as the guide.</p>
+<h3>Yara Ayman · DevOps, Containerisation &amp; Biller Integration</h3>
+<h4>Phase 1</h4>
+<h5>First thing you delivered: User Stories US-1 to US-7</h5>
+<p>Defined the first seven user stories covering customer registration and verification upgrades, wallet balance and transaction history, wallet top-ups, ledger-backed balance computation, and biller management and catalog viewing.</p>
+<ul>
+<li><strong>One story per functional requirement (FR-1 to FR-7).</strong> Followed the shared team template (<code>As / I like / So</code> and <code>Given / When / Then</code>) to keep each requirement traceable to the project brief and consistent with <code>docs/requirements.md</code>.</li>
+<li><strong>Available and held balances separated from the start (US-3, US-5).</strong> US-3 distinguishes available funds from held funds, while US-5 requires every balance movement to be recorded as a ledger entry whose sum determines the wallet balance (FR-5, NFR-1, NFR-4).</li>
+<li><strong>Simulated top-up channels named explicitly (US-4).</strong> Specified simulated card and agent cash top-ups within customer account limits, following ambiguity decision A-3 without requiring a real payment gateway in Phase 1.</li>
+<li><strong>Admin management separated from customer catalog viewing (US-6, US-7).</strong> Disabling a biller removes it from customer selection and its forms while preserving its existing configuration.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Registration, wallet balances, the ledger and the biller catalog are foundational to the payment flows. Defining their requirements with clear, testable acceptance criteria reduces ambiguity in later modules.</p>
+</blockquote>
+<h5>Docker and Containerisation</h5>
+<p>Files: <code>Dockerfile</code>, <code>docker-compose.yml</code>.</p>
+<p>Created the Phase 1 Docker setup for the FastAPI backend and tested building and running the application in a container.</p>
+<ul>
+<li><strong>Python 3.12 slim base image.</strong> Used a lightweight Python image to provide the required runtime while keeping the application image smaller.</li>
+<li><strong>Dependencies installed from <code>requirements.txt</code>.</strong> Kept dependency installation separate from application source copying to benefit from Docker layer caching.</li>
+<li><strong>Port 8000 exposed.</strong> Made the FastAPI application accessible through the mapped host port.</li>
+<li><strong>Docker Compose database configuration.</strong> Used PostgreSQL 16 with a named <code>postgres_data</code> volume to persist database data across container restarts.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> The goal was to make the application environment reproducible and allow teammates to build and run the backend without manually installing its runtime dependencies.</p>
+</blockquote>
+<p><strong>Prompt-log reference:</strong> Entry 9 (ChatGPT GPT-6). The Docker image was built successfully, the container started, and the FastAPI application was accessed through the mapped port.</p>
+<h5>A diagram you own</h5>
+<p>File: <code>docs/design/use-case-diagram.md</code>.</p>
+<p>Created and reviewed the PayLink Use Case Diagram, containing six actors outside the <code>PayLink System</code> boundary and 30 use cases covering FR-1 to FR-28.</p>
+<div class="mermaid-box"><pre class="mermaid">flowchart LR
+    Customer[&quot;Customer&quot;]
+    Agent[&quot;Agent&quot;]
+    Admin[&quot;Admin&quot;]
+    Support[&quot;Support Employee&quot;]
+    Biller[&quot;External Biller Systems&quot;]
+    Notification[&quot;SMS / Push Notification Provider&quot;]
+
+    subgraph PayLinkSystem[&quot;PayLink System&quot;]
+        UC1([&quot;Register Account&quot;])
+        UC2([&quot;Upgrade Verification Level&quot;])
+
+        UC3([&quot;View Wallet Balance&quot;])
+        UC4([&quot;View Transaction History&quot;])
+        UC5([&quot;Top Up Wallet&quot;])
+
+        UC6([&quot;View Billers and Services&quot;])
+        UC7([&quot;Perform Bill Inquiry&quot;])
+        UC8([&quot;Pay Bill&quot;])
+
+        UC9([&quot;Calculate Service Fee&quot;])
+        UC10([&quot;Check Idempotency Key&quot;])
+        UC11([&quot;Perform Fraud Checks&quot;])
+        UC12([&quot;Hold Wallet Funds&quot;])
+        UC13([&quot;Submit Payment to Biller&quot;])
+
+        UC14([&quot;Handle Biller Callback&quot;])
+        UC15([&quot;Send SMS and Push Notifications&quot;])
+        UC16([&quot;Pay on Behalf of Customer&quot;])
+        UC17([&quot;Record Agent Commission&quot;])
+
+        UC18([&quot;Manage Billers and Services&quot;])
+        UC19([&quot;Manage Fees and Limits&quot;])
+        UC20([&quot;View Daily Totals&quot;])
+
+        UC21([&quot;Search Payment by Reference&quot;])
+        UC22([&quot;View Full Payment History&quot;])
+        UC23([&quot;Block / Unblock Account&quot;])
+
+        UC24([&quot;Request Refund&quot;])
+        UC25([&quot;Approve Refund Request&quot;])
+        UC26([&quot;Process Approved Refund&quot;])
+        UC27([&quot;Release Held Funds After Failure&quot;])
+
+        UC28([&quot;Receive Settlement File&quot;])
+        UC29([&quot;Generate Reconciliation Report&quot;])
+        UC30([&quot;Review Reconciliation Differences&quot;])
+    end
+
+    Customer --- UC1
+    Customer --- UC2
+    Customer --- UC3
+    Customer --- UC4
+    Customer --- UC5
+    Customer --- UC6
+    Customer --- UC7
+    Customer --- UC8
+    Customer --- UC24
+
+    Agent --- UC5
+    Agent --- UC16
+
+    Admin --- UC18
+    Admin --- UC19
+    Admin --- UC20
+
+    Support --- UC21
+    Support --- UC22
+    Support --- UC23
+    Support --- UC25
+    Support --- UC30
+
+    Biller --- UC7
+    Biller --- UC13
+    Biller --- UC14
+    Biller --- UC28
+
+    Notification --- UC15
+
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC9
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC10
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC11
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC12
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC13
+
+    UC16 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC8
+
+    UC17 -.-&gt;|&quot;«extend» Payment completed by agent&quot;| UC8
+
+    UC15 -.-&gt;|&quot;«extend» Payment completed or failed&quot;| UC8
+
+    UC27 -.-&gt;|&quot;«extend» Biller confirms payment failure&quot;| UC8
+
+    UC25 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC26
+
+    UC29 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC28
+</pre></div>
+<p><em>Source: <a href="https://github.com/roonaa2/PayLink-Project/blob/main/docs/design/use-case-diagram.md">docs/design/use-case-diagram.md</a>.</em></p>
+<h6>Why the diagram is this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Design choice</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Six actors outside the system boundary.</strong></td>
+<td>Separates human roles (<code>Customer</code>, <code>Agent</code>, <code>Admin</code>, <code>Support Employee</code>) from external systems (<code>External Biller Systems</code>, <code>SMS / Push Notification Provider</code>).</td>
+<td>FR-1 to FR-28</td>
+</tr>
+<tr>
+<td><strong>Mandatory payment operations use <code>&lt;&lt;include&gt;&gt;</code>.</strong></td>
+<td>Service fee calculation, idempotency checks, fraud checks, holding wallet funds and submitting the payment to the biller are represented as mandatory parts of <code>Pay Bill</code>.</td>
+<td>FR-9, FR-10, FR-12, FR-16, FR-19</td>
+</tr>
+<tr>
+<td><strong>Agent-assisted payment reuses <code>Pay Bill</code>.</strong></td>
+<td><code>Pay on Behalf of Customer</code> includes the existing payment flow instead of duplicating it. Agent commission is modeled separately as conditional behavior.</td>
+<td>FR-15, FR-17</td>
+</tr>
+<tr>
+<td><strong>Notifications use <code>&lt;&lt;extend&gt;&gt;</code>.</strong></td>
+<td>Notifications are associated with payment completion or failure rather than being modeled as mandatory behavior in every payment step.</td>
+<td>FR-12, FR-22</td>
+</tr>
+<tr>
+<td><strong>Automatic hold release is separate from refunds.</strong></td>
+<td>Releasing held funds after a failed payment is different from requesting a refund for a completed payment, which requires a support approval flow.</td>
+<td>FR-12, FR-27</td>
+</tr>
+<tr>
+<td><strong>Reconciliation is divided into separate use cases.</strong></td>
+<td>Receiving settlement files, generating reconciliation reports and reviewing differences represent distinct activities.</td>
+<td>FR-26</td>
+</tr>
+</tbody>
+</table></div>
+<h6>The AI error I fixed</h6>
+<p>The initial AI-generated diagram contained 22 use cases and questionable relationships. It incorrectly made SMS and push notifications mandatory using <code>&lt;&lt;include&gt;&gt;</code>, introduced an unjustified relationship between <code>Request Refund</code> and <code>Approve Refund Request</code>, and did not clearly distinguish automatic release of held funds after payment failure from refunds for completed payments.</p>
+<p>I reviewed the diagram against FR-1 to FR-28 and the payment lifecycle, corrected the relationships, separated the different failure and refund scenarios, and expanded the diagram to 30 use cases.</p>
+<p><strong>Prompt-log reference:</strong> Entry 10 (ChatGPT GPT-6).</p>
+<h4>Phase 2</h4>
+<h5>Biller Integration Module</h5>
+<p>Files: <code>app/biller_integration/</code></p>
+<p>Implemented the Biller Integration module to connect PayLink with three external biller services: ElectroCo, AquaCo and TopUpNet. The module provides a common interface while keeping each provider's communication protocol and response handling separate.</p>
+<ul>
+<li><strong>Common Biller Adapter interface (<code>base.py</code>).</strong> Defined shared asynchronous operations for bill inquiry, payment submission and payment status queries so Payment Processing can communicate with different billers through a consistent interface.</li>
+<li><strong>Adapter Pattern.</strong> Implemented separate adapters for ElectroCo, AquaCo and TopUpNet, isolating their different communication protocols:</li>
+<li>ElectroCo uses REST APIs with JSON requests and HMAC-SHA256 signatures.</li>
+<li>AquaCo uses SOAP-style XML requests and XML responses.</li>
+<li>TopUpNet uses REST APIs and asynchronous payment callbacks.</li>
+<li><strong>Factory Pattern (<code>factory.py</code>).</strong> Implemented a registry-based <code>BillerFactory</code> to register and retrieve adapters by biller code, avoiding provider-specific selection logic in the consuming module.</li>
+<li><strong>Environment-based configuration.</strong> Added <code>BillerIntegrationSettings.from_env()</code> to configure biller URLs, ElectroCo's signing secret, callback URL and request timeout without hardcoding deployment-specific values.</li>
+<li><strong>Explicit payment result states (<code>models.py</code>).</strong> Used <code>Decimal</code> for monetary amounts and defined <code>COMPLETED</code>, <code>FAILED</code>, <code>ACCEPTED</code> and <code>UNKNOWN</code> payment statuses to distinguish immediate completion from asynchronous acceptance and uncertain outcomes.</li>
+<li><strong>Error handling (<code>errors.py</code>).</strong> Introduced separate exceptions for rejected requests, timeouts, unavailable services and invalid provider responses.</li>
+<li><strong>Unknown payment retry policy (<code>retry_policy.py</code>).</strong> Defined the assignment's fixed re-query schedule of 1, 5 and 15 minutes, while leaving retry scheduling and payment state changes to Payment Processing.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Each external biller has a different API contract and payment behavior. Isolating these differences behind a shared interface makes the integration easier to maintain and extend without coupling Payment Processing to individual providers.</p>
+</blockquote>
+<h5>Mock Biller Services</h5>
+<p>Files: <code>mock_billers/app.py</code>, <code>mock_billers/Dockerfile</code>.</p>
+<p>Implemented mock external biller endpoints to simulate the providers during local development and integration testing.</p>
+<ul>
+<li><strong>ElectroCo mock endpoints.</strong> Simulated signed JSON inquiry, payment and payment-status requests.</li>
+<li><strong>AquaCo mock endpoints.</strong> Simulated XML inquiry, payment and status operations, including payment rejection scenarios.</li>
+<li><strong>TopUpNet mock endpoints.</strong> Simulated asynchronous top-up acceptance, final status updates and callback delivery.</li>
+<li><strong>Configurable delays and outcomes.</strong> Added environment-based behavior to simulate delayed responses and different payment outcomes during testing.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Mock services allow the team to test the integration without depending on real external biller systems or credentials.</p>
+</blockquote>
+<h5>TopUpNet Callback Handling</h5>
+<p>File: <code>app/biller_integration/callbacks.py</code>.</p>
+<p>Implemented a callback endpoint for TopUpNet to receive asynchronous payment results and prevent duplicate callback processing.</p>
+<ul>
+<li><strong>Callback validation.</strong> Validated the JSON body, event ID, payment reference and allowed statuses before processing.</li>
+<li><strong>Duplicate prevention.</strong> Used a SQLite callback store with unique constraints on event IDs and payment references to prevent duplicate events and repeated terminal callbacks for the same payment.</li>
+<li><strong>Retry after handler failure.</strong> Released the callback reservation if the payment handler fails, allowing the provider to retry instead of permanently losing the event.</li>
+<li><strong>Payment Processing separation.</strong> Delegated payment status changes to an injected callback handler rather than directly modifying payment state inside the callback router.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Asynchronous providers may deliver duplicate callbacks or retry after temporary failures. Deduplication and controlled retry handling help prevent repeated processing while keeping payment state management separate.</p>
+</blockquote>
+<h5>Docker Compose Integration</h5>
+<p>File: <code>docker-compose.yml</code>.</p>
+<p>Extended the containerized environment to run the backend, PostgreSQL database, database migrations, mock billers and notification infrastructure together.</p>
+<ul>
+<li><strong>PostgreSQL 16.</strong> Configured the database with persistent named storage.</li>
+<li><strong>Database migration service.</strong> Added a separate <code>migrate</code> service running <code>alembic upgrade head</code> before the backend starts.</li>
+<li><strong>Mock biller service.</strong> Added a dedicated container built from <code>mock_billers/Dockerfile</code> and configured the backend to communicate with it through service URLs.</li>
+<li><strong>Health checks and startup dependencies.</strong> Configured database and mock biller health checks and made the backend wait for the database, migrations and mock services.</li>
+<li><strong>RabbitMQ and worker services.</strong> Added RabbitMQ and a worker running <code>python -m app.notifications.worker</code> to the Compose environment.</li>
+<li><strong>Configurable environment variables.</strong> Added settings for biller URLs, ElectroCo's secret, callback URL and the 10-second biller timeout.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> A shared Compose environment makes it easier for team members to run the backend and its supporting services consistently, while health checks and startup dependencies reduce failures caused by services starting in the wrong order.</p>
+</blockquote>
+<h5>Biller Integration Tests</h5>
+<p>Files: <code>tests/</code> (Biller Integration and callback tests).</p>
+<p>Added asynchronous integration tests using <code>pytest</code>, <code>httpx</code> and FastAPI's ASGI transport to verify provider communication and callback behavior.</p>
+<ul>
+<li><strong>ElectroCo tests.</strong> Covered inquiry, payment, status queries, timeout handling and rejection of non-positive payment amounts.</li>
+<li><strong>AquaCo tests.</strong> Covered XML inquiry, successful payment, overpayment rejection and payment status queries.</li>
+<li><strong>TopUpNet tests.</strong> Verified that an accepted top-up is represented as <code>ACCEPTED</code>, rather than incorrectly treated as immediately completed.</li>
+<li><strong>Callback tests.</strong> Covered duplicate event handling, duplicate payment references, handler failure and successful retry, and callback endpoint behavior in the main application.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Provider-specific integration tests help verify that each adapter follows its own contract while returning consistent results to the rest of PayLink. Callback tests cover duplicate delivery and temporary processing failures.</p>
+</blockquote>
+<h6>The AI errors I fixed</h6>
+<p>Phase 1 AI-related corrections are documented in Prompt Log entries 9 and 10.</p>
+<p>No separate Phase 2 AI-error prompt-log entry was included in the supplied prompt log, so no additional AI correction is claimed here.</p>
+<h4>Phase 2 – Additional Work</h4>
+<p><em>Add further contributions here as they are completed and verified.</em></p>
 </article>
 <article class="contrib" id="asmaa-farouq">
 <h3>Asmaa Farouq · Requirements and Product Lead</h3>
@@ -865,23 +1110,884 @@
 <li><strong>A build script plus a GitHub Action.</strong> <code>scripts/build_site.py</code> turns the notes into one HTML page. The <code>Docs site</code> workflow runs it on every push and publishes the result from <code>main</code>, so the site is always current without anyone updating it by hand.</li>
 <li><strong>The generated page is not committed.</strong> Only the sources are in Git, so there is one source of truth and no stale copy.</li>
 </ul>
+<h5>2026-12-17 · Payment Processing work plan</h5>
+<p>An ordered plan for the Payment Processing module, built around the Phase 2 grading.</p>
+<ul>
+<li><strong>Interfaces agreed before any code.</strong> Payment Processing calls the wallet, fees, fraud checks, billers and notifications. Fixing those function names first lets all four of us build in parallel against fakes.</li>
+<li><strong>State machine and idempotency first, with TDD.</strong> They protect the most marks: FR-10, FR-11, hard case 1, and the "failing test → code → cleanup" commit evidence the brief asks for.</li>
+<li><strong>A simple version written before each pattern.</strong> The pattern note needs the "code before", so I write the naive version first, then refactor it into State (payment life cycle) and Command (re-queries of Unknown payments).</li>
+<li><strong>A cut list for running out of time.</strong> The load test, refund endpoints (FR-27 is a Could) and the Command pattern go first; the state machine, idempotency and hard cases 1–3 are never cut.</li>
+</ul>
+<h5>2026-12-17 · Shared libraries for Phase 2</h5>
+<p>Pinned the libraries the team agreed on, so every module is built with the same tools.</p>
+<ul>
+<li><strong><code>requirements.txt</code> (runtime, used by the Docker image):</strong> FastAPI, SQLAlchemy 2 with psycopg 3, Alembic, pydantic-settings, httpx, pika (RabbitMQ) and APScheduler.</li>
+<li><strong><code>requirements-dev.txt</code> (tests and tools):</strong> pytest, pytest-cov, ruff, Locust, plus everything in <code>requirements.txt</code>. CI now installs from this file instead of its own list.</li>
+<li><strong>Exact versions (<code>==</code>).</strong> Four people build modules at the same time; pinned versions mean code that works on one laptop works on the others and in CI.</li>
+<li><strong>Sync SQLAlchemy, real PostgreSQL in tests, RabbitMQ and APScheduler.</strong> Sync code is simpler to write and explain at the discussion; row locks on PostgreSQL protect hard case 4; RabbitMQ is the broker for Notifications and Reconciliation; APScheduler runs the 1/5/15-minute re-queries without the weight of Celery.</li>
+</ul>
 <blockquote>
-<p><strong>AI vs. me:</strong> Claude designed and wrote the script, workflow and template. I chose the approach (one file per member, automatic rebuild) and the role-based structure, and checked the result in the browser.</p>
+<p><strong>AI vs. me:</strong> Claude proposed the libraries and the reasons. I approved the list and shared it with the team to agree on.</p>
+</blockquote>
+<h5>2026-12-17 · Merged Alaa's database and fees work into my branch</h5>
+<p>Brought <code>main</code> (with Alaa's catalog, fees, notifications, database and migrations) into my branch before starting Payment Processing, so I build on the real shared code.</p>
+<ul>
+<li><strong>Combined the two requirements lists.</strong> Alaa's list had no versions; mine was pinned. I kept the pins and added the packages her code needs: <code>python-dotenv</code> (used by <code>app/database.py</code>) and <code>httpx2</code> (needed by the FastAPI test client, in <code>requirements-dev.txt</code>). <code>pytest</code> moved to the dev file so the Docker image stays small.</li>
+<li><strong>Checked it works.</strong> In a clean environment the pinned versions install together, and all 27 existing tests pass.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> Claude resolved the merge conflicts and ran the checks. I asked for the update from <code>main</code> and review the result before pushing.</p>
+</blockquote>
+<h5>2026-12-17 · Payment Processing module</h5>
+<p>The part of PayLink that runs a payment from start to finish. It does not keep money or talk to billers itself: it calls the other modules in the right order and records what happened. Code: <code>app/payments/</code>. Tests: <code>tests/payments/</code>.</p>
+<h6>How one payment runs</h6>
+<div class="mermaid-box"><pre class="mermaid">sequenceDiagram
+    participant C as Customer
+    participant P as Payment Processing
+    participant W as Wallet
+    participant B as Biller
+    participant N as Notifications
+    C-&gt;&gt;P: POST /payments + Idempotency-Key
+    P-&gt;&gt;P: key used before? return that payment
+    P-&gt;&gt;W: hold amount + fee
+    Note over P,W: saved as SENT_TO_BILLER before the biller is called
+    P-&gt;&gt;B: pay (10 s limit)
+    alt biller confirms
+        P-&gt;&gt;W: capture the hold
+        P-&gt;&gt;N: completed
+    else biller refuses
+        P-&gt;&gt;W: release the hold
+        P-&gt;&gt;N: failed, with the reason
+    else no answer
+        Note over P: UNKNOWN, money stays held
+        P-&gt;&gt;B: ask again after 1, 5 and 15 minutes
+    end
+</pre></div>
+<h6>What each file does</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>states.py</code></td>
+<td>The life cycle: which moves are allowed (State pattern)</td>
+</tr>
+<tr>
+<td><code>models.py</code></td>
+<td>Tables <code>payments</code>, <code>state_changes</code>, <code>refund_requests</code></td>
+</tr>
+<tr>
+<td><code>service.py</code></td>
+<td>The steps: inquiry, pay, re-query, search</td>
+</tr>
+<tr>
+<td><code>commands.py</code></td>
+<td>Background work on unclear payments (Command pattern)</td>
+</tr>
+<tr>
+<td><code>refunds.py</code></td>
+<td>The customer asks for a refund, support decides</td>
+</tr>
+<tr>
+<td><code>router.py</code></td>
+<td>The six REST endpoints</td>
+</tr>
+<tr>
+<td><code>ports.py</code></td>
+<td>What this module needs from the wallet, accounts, catalog and fees</td>
+</tr>
+<tr>
+<td><code>integrations.py</code></td>
+<td>The only file that touches the other modules' code</td>
+</tr>
+<tr>
+<td><code>stand_ins.py</code></td>
+<td>A pretend wallet, until the real one was on <code>main</code> (removed on 18 December)</td>
+</tr>
+</tbody>
+</table></div>
+<h6>Why it is built this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hold the money before calling the biller</strong></td>
+<td>Otherwise the customer could spend it elsewhere while the biller is being paid</td>
+<td>FR-12</td>
+</tr>
+<tr>
+<td><strong>Each state is a class that refuses everything by default</strong></td>
+<td>A forgotten rule then means "not allowed", the safe mistake for money. See <code>docs/patterns/state-payment-life-cycle.md</code></td>
+<td>FR-11</td>
+</tr>
+<tr>
+<td><strong>Only a clear refusal means Failed</strong></td>
+<td>A timeout or lost connection does not prove that the biller was not paid, so it becomes Unknown and the money stays held</td>
+<td>FR-13, hard case 2</td>
+</tr>
+<tr>
+<td><strong>If the biller refuses our re-query, the payment stays Unknown</strong></td>
+<td>Refusing a question is not refusing a payment. Guessing could refund a paid bill</td>
+<td>FR-13</td>
+</tr>
+<tr>
+<td><strong>The idempotency key is UNIQUE in the database</strong></td>
+<td>Checking first is not enough: two requests can check at the same moment. The database lets only one be saved</td>
+<td>FR-10, hard case 1</td>
+</tr>
+<tr>
+<td><strong>Same key with a different amount or customer is refused (409)</strong></td>
+<td>It is a mistake in the app, and it must not show one customer another customer's payment</td>
+<td>FR-10</td>
+</tr>
+<tr>
+<td><strong>The state and the money change in one transaction</strong></td>
+<td>If one part fails, both are undone, so they never disagree</td>
+<td>FR-11, FR-12</td>
+</tr>
+<tr>
+<td><strong>No transaction is open while the biller is answering</strong></td>
+<td>A 10-second biller would keep a database connection busy for 10 seconds</td>
+<td>NFR-3</td>
+</tr>
+<tr>
+<td><strong>The next re-query time is saved in the database</strong></td>
+<td>A timer in memory would be lost in a restart</td>
+<td>FR-13</td>
+</tr>
+<tr>
+<td><strong>A server process claims a payment before re-querying it</strong></td>
+<td>With several processes, two could ask at once and waste the three tries</td>
+<td>FR-13, NFR-3</td>
+</tr>
+<tr>
+<td><strong>A payment with no callback for 5 minutes becomes Unknown</strong></td>
+<td>Otherwise a lost callback, or a crash in the middle, would hold the money forever</td>
+<td>FR-13, FR-14</td>
+</tr>
+<tr>
+<td><strong>Notifications are sent after the payment is saved, from another thread</strong></td>
+<td>A broken SMS or broker can never break or slow a payment</td>
+<td>Hard case 5</td>
+</tr>
+<tr>
+<td><strong>The other modules are behind interfaces (<code>ports.py</code>)</strong></td>
+<td>I could build and test before the wallet was ready. Connecting it changes one file</td>
+<td>Maintainability</td>
+</tr>
+<tr>
+<td><strong>A refunded payment stays Completed</strong></td>
+<td>The brief makes Completed final, so the refund request has its own status</td>
+<td>FR-27</td>
+</tr>
+<tr>
+<td><strong>An approved refund returns the amount, not the fee</strong></td>
+<td>FR-27 says "the amount is credited". PayLink did do the work the fee pays for</td>
+<td>FR-27</td>
+</tr>
+</tbody>
+</table></div>
+<h6>What is different from the Phase 1 design</h6>
+<ul>
+<li><strong>One <code>account_ref</code> column instead of the <code>payment_inputs</code> table.</strong> Every biller adapter takes exactly one customer reference.</li>
+<li><strong>No <code>allowed_transitions</code> table.</strong> The rules are in the state classes, so there is one place to change them, and the tests check all 56 state and action pairs.</li>
+<li><strong><code>biller_code</code> instead of a foreign key to the catalog.</strong> Each module owns its own tables.</li>
+</ul>
+<h6>How it was tested</h6>
+<ul>
+<li><strong>TDD for three features:</strong> the life cycle, idempotency and re-queries each began with a failing test, then simple code, then a refactoring with the same tests.</li>
+<li><strong>Hard cases:</strong> 1 and idempotency in <code>test_idempotency.py</code>, 2 and 3 in <code>test_pay_flow.py</code>, re-queries in <code>test_requery.py</code>.</li>
+<li><strong>On PostgreSQL too.</strong> SQLite handles simultaneous requests differently, so the two tests about simultaneous work run only when <code>TEST_DATABASE_URL</code> points to a PostgreSQL database.</li>
+<li><strong>With the real mock billers:</strong> 20 identical requests gave one payment; a 12-second ElectroCo became Unknown after 10.1 seconds and Completed after the re-query; AquaCo refused a payment above the bill and the money came back; TopUpNet completed through its callback.</li>
+</ul>
+<h6>Load test (NFR-3)</h6>
+<p>The target of 100 payments per second was <strong>not reached</strong> on one laptop: 38 with one server process and 62 with four, with no lost or double payments. The limit is processor time, and the laptop was also running the load generator, the database and the billers. Full numbers and next steps: <code>docs/reports/load-test.md</code>.</p>
+<h6>Not finished</h6>
+<ul>
+<li>~~The wallet, limits and phone numbers are stand-ins until the Accounts module is on <code>main</code>.~~ Done on 18 December, see below.</li>
+<li>The endpoints have no login or role check yet, so anyone can decide a refund.</li>
+<li>The agent's commission is not credited yet.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 24).</p>
+</blockquote>
+<h5>2026-12-18 · Merged Accounts and Wallet, fixed the site</h5>
+<ul>
+<li><strong>Database migrations had two ends.</strong> Arwa's migrations and my payment tables both followed the catalog migration, so <code>alembic upgrade head</code> would have stopped with an error. My migration now runs after Arwa's last one. That was safe because it had not run on any shared database yet.</li>
+<li><strong>Prompt-log numbers clashed.</strong> Arwa's entries reached <code>main</code> first and kept 13 to 15; mine became 16 and 17.</li>
+<li><strong>Arwa's section looked like part of mine on the site.</strong> Her file has no title line, so her notes appeared under my name. The site builder now adds the member's name when a file has no title. I did not edit her file, because each member edits only their own.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> I noticed the site bug and asked for the merge. Claude found the two migration ends, resolved the conflicts and fixed the builder.</p>
+</blockquote>
+<h5>2026-12-18 · Payments now use the real wallet</h5>
+<p>My payments used a pretend wallet kept in memory. Arwa's Accounts and Wallet module is now on <code>main</code>, so I connected it. A payment now really takes money from the customer's ledger, and her limits, blocking and velocity rule really apply.</p>
+<div class="mermaid-box"><pre class="mermaid">flowchart LR
+    S[PaymentService] --&gt;|customer id| W[LedgerWallet&lt;br&gt;my adapter]
+    W --&gt;|wallet id| A[Arwa's WalletService]
+    A --&gt;|InsufficientFunds,&lt;br&gt;LimitExceeded,&lt;br&gt;AccountBlocked| W
+    W --&gt;|HoldRefused + reason| S
+    S --&gt;|REJECTED with the reason| P[(payments)]
+</pre></div>
+<h6>What changed</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app/payments/integrations.py</code></td>
+<td>New <code>LedgerWallet</code> and <code>DatabaseAccounts</code> classes, and <code>connect_modules</code>, which the app now uses</td>
+</tr>
+<tr>
+<td><code>app/payments/ports.py</code></td>
+<td>New <code>HoldRefused(reason)</code>. <code>InsufficientFunds</code> is now one kind of it</td>
+</tr>
+<tr>
+<td><code>app/payments/service.py</code></td>
+<td>Rejects a payment with the wallet's own reason, not always "Insufficient funds"</td>
+</tr>
+<tr>
+<td><code>app/payments/stand_ins.py</code></td>
+<td>Deleted</td>
+</tr>
+<tr>
+<td><code>tests/payments/test_real_wallet.py</code>, <code>conftest.py</code></td>
+<td>9 new tests that use the real ledger in PostgreSQL</td>
+</tr>
+<tr>
+<td><code>load_tests/pay_bills.py</code>, <code>docs/reports/load-test.md</code></td>
+<td>Each test customer registers and tops up first</td>
+</tr>
+</tbody>
+</table></div>
+<h6>Why it is built this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A small adapter, not changes to Arwa's code</strong></td>
+<td>Her service uses wallet ids and her own errors; mine uses customer ids. The adapter translates, so neither module had to change. This is what <code>ports.py</code> was for: only <code>integrations.py</code> changed in the module</td>
+<td>Maintainability, FR-12</td>
+</tr>
+<tr>
+<td><strong>The wallet gives the reason</strong></td>
+<td>Her <code>hold_funds</code> already checks blocking, velocity, limits and money, under a lock on the wallet row. Asking again before the hold would repeat the same queries without the lock, so <code>DatabaseAccounts.refusal_reason</code> now returns nothing</td>
+<td>FR-5, FR-6, FR-7</td>
+</tr>
+<tr>
+<td><strong>The hold and the payment share one transaction</strong></td>
+<td>The adapter never commits. If the hold fails, the payment is saved as REJECTED in the same commit, so a velocity block made by her code is saved with it</td>
+<td>FR-7</td>
+</tr>
+<tr>
+<td><strong>A refund credits the bill amount, not the fee</strong></td>
+<td>Her <code>refund()</code> gives back amount + fee. I kept my earlier decision (FR-27, "the amount is credited") and used her <code>credit(..., "REFUND", payment_id)</code>. Because it has the payment id, a second click credits nothing</td>
+<td>FR-27</td>
+</tr>
+<tr>
+<td><strong>The load test registers real customers</strong></td>
+<td>The real wallet refuses unknown customers. Each test customer pays once a second, which breaks the velocity rule, so the test server runs with a higher limit (an environment variable, not a code change)</td>
+<td>NFR-3</td>
+</tr>
+</tbody>
+</table></div>
+<h6>How it was tested</h6>
+<ul>
+<li><strong>9 new tests on PostgreSQL with the real ledger:</strong> paid (HOLD then CAPTURE), refused by AquaCo-style biller (HOLD then RELEASE, hard case 3), not enough money, no wallet, blocked customer, daily limit, the 6th payment in a minute (rejected and the block is kept), <strong>hard case 4</strong> (two payments at once, money for one: one COMPLETED, one REJECTED, never negative), and refund (350 back, not 352.50).</li>
+<li><strong>The whole suite:</strong> 196 passed on PostgreSQL. Ruff passed.</li>
+<li><strong>The real app:</strong> a fresh database migrated from zero, then register, top up 1,000, pay 350 (balance 647.50), AquaCo refusal (balance unchanged), 900 rejected for money, a stranger rejected for no wallet, refund approved (balance 997.50). The ledger rows matched.</li>
+<li><strong>The load-test script</strong> ran for 15 seconds with 10 customers: 140 payments, all COMPLETED. The full 100-per-second test must be measured again, because the real wallet adds database work.</li>
+</ul>
+<h6>Still open</h6>
+<ul>
+<li><strong>For Arwa:</strong> her ledger has a TODO to add a foreign key from <code>ledger_entries.payment_id</code> to <code>payments.id</code>. The table now exists.</li>
+<li><strong>For the team:</strong> PayLink's fee is taken from the customer, but it is not yet credited to the company fee wallet, and the agent's 40% commission is not credited either.</li>
+<li><strong>Refund amount:</strong> Arwa's <code>refund()</code> and my refund disagree about the fee. We should agree on one rule.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> I said yes to connecting the real wallet. Claude Code read Arwa's interface, wrote the tests first, then the adapter, and ran everything on a temporary PostgreSQL. Its first adapter found a velocity block by searching for a word in Arwa's error message; that was fragile, so it now passes her reason on (prompt log, entry 26). Keeping the refund as "amount only" follows the decision I made on 17 December.</p>
+</blockquote>
+<h5>2026-12-18 · First full run with Docker Compose</h5>
+<p>I ran <code>docker compose up --build</code> for the first time. All six containers started, but every request failed with "relation does not exist": <strong>no tables had been created.</strong> There were two reasons:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Fix</th>
+<th>File</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The image copied <code>migrations/</code> but not <code>alembic/</code>, where Arwa's migrations are</td>
+<td>Copy <code>alembic/</code> too</td>
+<td><code>Dockerfile</code></td>
+</tr>
+<tr>
+<td><code>path_separator = os</code> splits the folder list on <code>;</code> on Windows but on <code>:</code> on Linux, so inside the container Alembic saw one folder that does not exist and found no migrations at all</td>
+<td><code>path_separator = ;</code>, the same on every system</td>
+<td><code>alembic.ini</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>After the fix, all 7 migrations ran, and inside Docker: register, top up 1,000, pay ElectroCo 350 (COMPLETED, balance 647.50), AquaCo 500 (refused, REFUNDED, balance unchanged), and the SMS worker received both events through RabbitMQ, including the refusal reason.</p>
+<p>Why this matters: it worked on our Windows laptops and failed only on Linux, which is what Docker and the CI pipeline use. Running the full stack is the only way to find this kind of mistake.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked Claude to run Docker Compose. Claude found both causes from the logs and made the two one-line fixes. The <code>Dockerfile</code> and <code>alembic.ini</code> belong to Yara's and Arwa's work, so I will tell them.</p>
+</blockquote>
+<h5>2026-12-18 · A simple demo web page</h5>
+<p>The brief says: "UI: a simple web page or a command-line client is enough. Marks are for the backend." Nobody had made one, so I added a single page at <strong>http://localhost:8000/app</strong>.</p>
+<h6>What it shows</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Part of the page</th>
+<th>Endpoints it calls</th>
+<th>Module</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Billers, and a button to add the three mock billers</td>
+<td><code>GET /billers</code>, <code>POST /billers</code></td>
+<td>Catalog</td>
+</tr>
+<tr>
+<td>2. Register a customer, top up, see available and held money</td>
+<td><code>POST /users/register</code>, <code>POST /wallets/{id}/top-up</code>, <code>GET /wallets/{id}</code></td>
+<td>Accounts and Wallet</td>
+</tr>
+<tr>
+<td>3. Check a bill and its fee, pay, and send the same request again</td>
+<td><code>POST /payments/inquiry</code>, <code>POST /payments</code></td>
+<td>Payment Processing, Fees</td>
+</tr>
+<tr>
+<td>4. The customer's payments, refund request and decision</td>
+<td><code>GET /payments?customer_id=</code>, refund endpoints</td>
+<td>Payment Processing</td>
+</tr>
+<tr>
+<td>5. The wallet ledger</td>
+<td><code>GET /wallets/{id}/transactions</code></td>
+<td>Accounts and Wallet</td>
+</tr>
+<tr>
+<td>A log of every API call and its answer</td>
+<td>all of the above</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h6>Why it is built this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>One HTML file with plain JavaScript, no framework</strong></td>
+<td>Marks are for the backend. There is nothing new to install or learn, and anyone in the team can explain it</td>
+</tr>
+<tr>
+<td><strong>No business logic in the page</strong></td>
+<td>Every rule stays in the backend. The page only calls endpoints that already exist and are tested</td>
+</tr>
+<tr>
+<td><strong>The page shows every API call</strong></td>
+<td>In the demo video it shows the backend working, not just buttons</td>
+</tr>
+<tr>
+<td><strong>"Send the same request again" button</strong></td>
+<td>Shows hard case 1 live: the same Idempotency-Key returns the same payment, with no second charge</td>
+</tr>
+<tr>
+<td><strong>A payment in progress is refreshed every 2 seconds</strong></td>
+<td>Shows the asynchronous flow: TopUpNet's callback moves the payment to Completed without a reload</td>
+</tr>
+<tr>
+<td><strong>Served by the backend at <code>/app</code>, hidden from <code>/docs</code></strong></td>
+<td>No extra container or server. It is not part of the API, so it is not listed with the endpoints</td>
+</tr>
+<tr>
+<td><strong>Server data is shown as text, never as HTML</strong></td>
+<td>So data from the server cannot run code in the page</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tested in Docker: billers, register, top-up, inquiry, the same payment sent twice (one payment), the TopUpNet callback (Completed after about 2 minutes, the mock's delay) and the ledger. <code>tests/test_ui.py</code> checks that the page is served and kept out of the API docs.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I found the UI line in the brief and asked for a simple page to show the backend. Claude Code wrote the page, the route and the test, and checked every call against the running containers.</p>
+</blockquote>
+<h5>2026-12-18 · Full test of the whole system</h5>
+<p>Everything was tested the way CI does it, and then over real HTTP in Docker.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compile, Ruff</td>
+<td>Passed</td>
+</tr>
+<tr>
+<td>All tests on PostgreSQL, with coverage</td>
+<td><strong>199 passed</strong>, coverage <strong>91%</strong> (CI needs 70%)</td>
+</tr>
+<tr>
+<td>Migrations on an empty database</td>
+<td>All 7 ran; <code>alembic check</code> found no difference between the tables and the code; downgrade and upgrade again both work; 13 tables</td>
+</tr>
+<tr>
+<td><code>docker compose up --build --wait</code> from zero</td>
+<td>All six containers healthy; <code>/health</code>, <code>/docs</code> and <code>/app</code> answer; <strong>22 REST endpoints</strong> in OpenAPI</td>
+</tr>
+<tr>
+<td>Over HTTP in Docker</td>
+<td>Normal payment; <strong>hard case 1</strong> (same request twice gives one payment); <strong>3</strong> (AquaCo refusal, money back, SMS with the reason); <strong>4</strong> (two payments at once, one rejected, never negative); <strong>5</strong> (broker stopped, the payment still completes); <strong>6</strong> (TopUpNet callback sent twice, completed once, the second logged); refund; the ledger and the SMS worker</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every hard case 1 to 8 has an automated test (2, 7 and 8 are tested in code, not over HTTP).</p>
+<h6>Two things the test found and I fixed</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Fix</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CI skipped my 2 PostgreSQL tests (10 identical requests at once; two servers re-querying together), because they looked for a setting CI does not set</td>
+<td>They now also use CI's <code>PAYLINK_TEST_DATABASE_URL</code></td>
+<td>Hard case 1 under real concurrency is now checked on every push</td>
+</tr>
+<tr>
+<td>A message published while RabbitMQ was restarting was lost: the publisher tried twice at once and gave up</td>
+<td>It now waits 1, 3 and 10 seconds between tries, in its own thread, and logs an error if the broker is still down</td>
+<td>A short broker restart no longer loses a customer's SMS, and a payment never waits for it. New test: <code>tests/payments/test_publisher.py</code> (written first, failing, then the fix)</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked to test everything. Claude Code ran the checks, noticed the missing SMS messages in the worker log, found the cause and fixed both problems test-first.</p>
+</blockquote>
+<h5>2026-12-18 · Merged Alaa's and Yara's latest work, tested again</h5>
+<ul>
+<li><strong>Conflicts:</strong> <code>app/main.py</code> (both sides added routers; kept both) and the prompt log (numbers clashed; my entries 16, 17 and 18 became <strong>24, 25 and 26</strong>, after Yara's 19 to 23). The "AI was wrong" list on <code>main</code> had entries 1 to 12 twice; one copy was removed.</li>
+<li><strong>Two migration heads, already on <code>main</code>:</strong> Alaa's notification log and Arwa's fee wallet both followed the catalog migration, so <code>alembic upgrade head</code> failed on <code>main</code> itself. My payment migration, not yet on <code>main</code>, now follows <strong>both</strong>, which joins them into one line again. Only my own migration file changed.</li>
+<li><strong>Results after the merge:</strong> 212 tests passed (coverage 91%); 8 migrations from zero, no drift, 14 tables; Docker from zero healthy with <strong>27 REST endpoints</strong>; hard cases 1, 3, 4, 5 and 6 passed over HTTP.</li>
+<li><strong>Found:</strong> the SMS worker crashes on the first real payment. Alaa's new <code>notification_log.payment_id</code> is an integer, but payments send their reference (<code>PL-...</code>), which is text. Her tests use SQLite, which does not check column types, so they passed. Fixed the same day, see the next entry.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked to pull <code>main</code> and test again. Claude Code merged without committing, resolved the conflicts, fixed the migration heads in my own file and found the worker bug in the full Docker test.</p>
+</blockquote>
+<h5>2026-12-18 · Fixed the SMS worker after the merge (in Alaa's module, with her agreement through me)</h5>
+<p>The full Docker test after the merge showed that <strong>no SMS were sent</strong>. Two problems:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Fix</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>notification_log.payment_id</code> was an integer, but payments send their reference (<code>PL-...</code>), which is text. PostgreSQL refused the row, the worker crashed, and then read the same message again and again</td>
+<td><code>payment_id</code> is now text (40 characters) in the model, the event and the <code>GET /notifications</code> filter, with a new migration. Alaa's SQLite tests now use <code>"PL-7"</code> like real payments</td>
+<td><code>app/notifications/models.py</code>, <code>service.py</code>, <code>router.py</code>, <code>migrations/versions/d18bccbdc280_…py</code>, <code>tests/test_notification_log.py</code>, <code>test_notifications.py</code>, <code>test_broker.py</code></td>
+</tr>
+<tr>
+<td>If saving the log failed for any reason, the whole worker stopped</td>
+<td>The worker logs the error and goes on: the SMS was already sent, only its record is missing</td>
+<td><code>app/notifications/worker.py</code></td>
+</tr>
+<tr>
+<td>The merge removed <code>restart: on-failure</code> from the worker, so after a RabbitMQ restart it stayed down</td>
+<td>Put back</td>
+<td><code>docker-compose.yml</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Test first:</strong> <code>tests/test_notification_log_postgres.py</code> runs on PostgreSQL, because SQLite does not check column types. It failed with the same error as Docker, then passed after the fix.</p>
+<p><strong>Results:</strong> 214 tests passed (coverage 92%); 9 migrations, one head, no drift, downgrade and upgrade both work. In Docker from zero: all six SMS of the scenario were sent and logged, including the one for a payment made while RabbitMQ was stopped, and the worker restarted by itself.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I decided that I would fix it and tell Alaa. Claude Code wrote the failing test, the fix and the migration, and found the missing restart rule in the Docker test.</p>
+</blockquote>
+<h5>2026-12-18 · Finished the missing code: commission, fee income, reconciliation, load test</h5>
+<p>The brief asks Payment Processing to run every step of section 2.2. Four steps were still missing in the code.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>How</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agent commission</strong></td>
+<td>A payment can carry <code>agent_id</code>. When it completes, 40% of the fee (Alaa's <code>commission()</code>, rate from config) is credited to the agent's wallet as COMMISSION. An agent id that is not an agent is Rejected. <code>POST /agents/register</code> creates a shop with a wallet</td>
+<td>2.2 step 7, 2.6, FR-17</td>
+</tr>
+<tr>
+<td><strong>PayLink fee income</strong></td>
+<td>The rest of the fee is credited to PayLink's own wallet (Arwa's seeded company wallet) as FEE. It happens in the <strong>same transaction</strong> as the capture, so a fee is never counted without the payment, or the other way round</td>
+<td>2.2 step 7</td>
+</tr>
+<tr>
+<td><strong>Reconciliation with real payments</strong></td>
+<td><code>POST /reconciliation/settlements</code> saves the biller's file and puts it on a RabbitMQ queue. A new <code>reconciliation-worker</code> container reads our real payments for that day, settles <strong>Unknown</strong> payments (in the file → Completed; not in the file → Failed and the held money returned), and reports missing payments, wrong amounts and payments we refunded but the biller says were paid (hard case 7). <code>GET /reconciliation/reports/{id}</code> shows the result; <code>GET /reconciliation/daily-totals?day=</code> uses real payments</td>
+<td>2.5 (Unknown → Completed or Failed), FR-11, FR-28, Phase 2 item 4, hard case 7</td>
+</tr>
+<tr>
+<td><strong>Load test again</strong></td>
+<td>With the real wallet: 35 payments per second, 0 failures, no double charge (<code>docs/reports/load-test.md</code>)</td>
+<td>NFR-3</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why these choices:</strong>
+- The worker runs in its <strong>own container</strong>, so a large settlement file never slows down payments. If RabbitMQ is down, the API answers 503 and marks the report FAILED, so a file is never silently lost.
+- The worker is safe to run twice on the same file: it only touches PENDING reports, and <code>settle_unknown</code> only changes payments that are still Unknown.
+- Settling Unknown from the settlement file is not the "automatic refund" the brief forbids. The file is the biller's own statement of what it was paid.
+- Payment Processing still talks to other modules only through <code>ports.py</code> and <code>integrations.py</code>: <code>Wallet.share_fee</code>, <code>Accounts.is_agent</code> and <code>Fees.commission_on</code> are new.</p>
+<p><strong>Files in other members' modules (they should review):</strong>
+- <strong>Arwa:</strong> <code>credit</code> now accepts the FEE entry type (<code>app/accounts_wallet/service.py</code>), and there is a new agent registration endpoint and schemas (<code>router.py</code>, <code>schemas.py</code>).
+- <strong>Alaa:</strong> <code>app/reconciliation/</code> has a new <code>models.py</code>, <code>runner.py</code>, <code>broker.py</code>, <code>worker.py</code> and three new endpoints. Her old endpoints and tests are unchanged.</p>
+<p><strong>Tests:</strong>
+- 4 fake-wallet tests and 2 real-ledger tests for commission and fee income;
+- 3 PostgreSQL tests for reconciliation;
+- 5 API tests for the settlement endpoints;
+- 2 tests for agent registration;
+- 1 test for a slow RabbitMQ restart.</p>
+<p>The publisher now waits up to about 100 s, because in Docker one SMS was lost when RabbitMQ took longer than 14 s to restart.</p>
+<p><strong>Migrations:</strong>
+- <code>5b7e2a91c4d0</code> adds <code>payments.agent_id</code>;
+- <code>7f3c9d2e8a15</code> adds <code>reconciliation_reports</code>.</p>
+<p><strong>Results:</strong>
+- 231 tests on PostgreSQL, coverage 91%;
+- one migration head, no drift, downgrade and upgrade both work;
+- Docker from zero: 31 REST endpoints, the agent got 1.00 and PayLink 1.50 of a 2.50 fee, two Unknown payments were settled through the broker, and hard cases 1, 3, 4, 5 and 6 still pass.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked to finish everything missing in the code, after checking in the brief that fee income, commission and reconciliation through the broker are required. Claude Code wrote the tests first, then the code. It first added a duplicate fee-wallet migration, then removed it after finding Arwa's. I decided that the settlement file counts as the biller's confirmation for Unknown payments, and that these changes stay uncommitted until I review them.</p>
+</blockquote>
+<h5>2026-12-18 · Cleaned up the team prompt log</h5>
+<p>The prompt log had grown messy after several merges:
+- a blank line split the table, so entries 12 to 32 did not show as a table;
+- entry 12 appeared twice;
+- Alaa and Arwa both used the numbers 13, 14 and 15;
+- names were written in different ways.</p>
+<p><strong>What changed:</strong>
+- There are now two tables, Phase 1 and Phase 2.
+- The duplicate was removed.
+- Arwa's three entries are now <strong>33, 34 and 35</strong>. Her own text was updated too: "re-prompted (entry 15)" now says entry 35.
+- Names are written the same way everywhere.
+- The "AI was wrong" list is now a table with the author. Alaa's entries 13, 14, 17 and 18 were added, because they were missing.</p>
+<p>No entry text was lost; a script checked this. Every other number stayed the same, because the contribution pages refer to them.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked for the file to be organised. Claude Code suggested keeping the old numbers rather than sorting everything by date, so that no other member's page breaks.</p>
+</blockquote>
+<h5>2026-12-18 · My pattern critiques, and a README that runs the system</h5>
+<ul>
+<li><strong>Pattern notes:</strong> I rewrote the critiques in <code>docs/patterns/state-payment-life-cycle.md</code> and <code>docs/patterns/command-requery.md</code> as my own review, in first person. Each says what I did not accept from my own prompt (<code>transition_to</code> in State, <code>attempt</code> in Command), what the pattern gives, what it costs, and what it does <strong>not</strong> solve: the money is kept safe by the database transaction and the row lock, not by the pattern. They also mention reconciliation, which now uses the same state moves. <em>Brief Phase 2 item 3.</em></li>
+<li><strong>README:</strong> the system now runs with two commands (<code>git clone … &amp;&amp; cd PayLink-Project</code>, then <code>docker compose up --build --wait</code>). The README lists the seven services, says to open <code>/app</code> and click <strong>Add the 3 demo billers</strong> (the database starts empty), shows a <code>curl</code> alternative, and explains how to run the PostgreSQL tests. The old Phase 1 note "database integration will be implemented later" was removed. <em>Brief Phase 2 item 8.</em></li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> Claude Code drafted both texts from the decisions I made during the project. I must read them and be able to explain every point in the discussion; I can change any sentence that does not sound like me.</p>
 </blockquote>
 </article>
 <article class="contrib" id="arwa-bashier">
 <h3>Arwa Bashier</h3>
-<p class="pending">Not added yet. Arwa adds <code>docs/contributions/arwa-bashier.md</code>, using <code>_TEMPLATE.md</code> as the guide.</p>
+<h5>Docker PostgreSQL connection</h5>
+<ul>
+<li><strong>What:</strong> I connected the app to PostgreSQL through <code>app/database.py</code> and the <code>db</code> service in <code>docker-compose.yml</code>.</li>
+<li><strong>Why:</strong> This satisfies NFR-1 by running the application and database in a stable Docker environment with a real PostgreSQL connection.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Models and Alembic migrations</h5>
+<ul>
+<li><strong>What:</strong> I defined the eight Accounts and Wallet tables in <code>app/accounts_wallet/models.py</code> and created them in <code>alembic/versions/ba491d869439_create_accounts_wallet_tables.py</code>.</li>
+<li><strong>Why:</strong> The models and migration satisfy FR-2 to FR-5 and NFR-4 by storing account types, wallets, ledger entries, limits and audit data consistently.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Ledger-based balances and credit</h5>
+<ul>
+<li><strong>What:</strong> I implemented balance sums and credit entries in <code>app/accounts_wallet/service.py</code>, using <code>LedgerEntry</code> values in <code>app/accounts_wallet/models.py</code>.</li>
+<li><strong>Why:</strong> Ledger entries satisfy FR-3 and FR-5, and NFR-4, because available and held balances are derived instead of stored as mutable values.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Hold, release and capture</h5>
+<ul>
+<li><strong>What:</strong> I implemented hold, release and capture operations in <code>app/accounts_wallet/service.py</code>, with tests in <code>tests/test_holds.py</code>.</li>
+<li><strong>Why:</strong> These operations satisfy FR-12 and the payment lifecycle, by moving available funds to held funds and then releasing or capturing them.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Hard case 4: simultaneous payments</h5>
+<ul>
+<li><strong>What:</strong> I protected each wallet hold with a PostgreSQL row lock in <code>app/accounts_wallet/service.py</code>, and tested it in <code>tests/test_concurrency.py</code>.</li>
+<li><strong>Why:</strong> This handles hard case 4, when two payments arrive at once, so only enough funds for one payment can be held and the wallet cannot be overspent.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Limits and blocking</h5>
+<ul>
+<li><strong>What:</strong> I implemented verification limits and account blocking in <code>app/accounts_wallet/service.py</code>, with tests in <code>tests/test_limits_blocking.py</code>.</li>
+<li><strong>Why:</strong> This satisfies FR-18, FR-19 and FR-21, and prevents holds for blocked users or payments outside allowed limits.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Audit log</h5>
+<ul>
+<li><strong>What:</strong> I added the <code>AuditRecord</code> model and block or unblock audit entries in <code>app/accounts_wallet/models.py</code> and <code>app/accounts_wallet/service.py</code>.</li>
+<li><strong>Why:</strong> This satisfies NFR-4, because a record stores the actor, action, target, reason and old and new values.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>FastAPI endpoints</h5>
+<ul>
+<li><strong>What:</strong> I implemented wallet and account endpoints in <code>app/accounts_wallet/router.py</code> and request or response models in <code>app/accounts_wallet/schemas.py</code>.</li>
+<li><strong>Why:</strong> The endpoints satisfy FR-3, FR-4 and FR-21 by exposing balance, transaction history, top-up, block and unblock operations.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Tests and coverage</h5>
+<ul>
+<li><strong>What:</strong> I added Accounts and Wallet tests under <code>tests/</code>, especially <code>tests/test_balance_credit.py</code>, <code>tests/test_holds.py</code>, <code>tests/test_limits_blocking.py</code> and <code>tests/test_concurrency.py</code>.</li>
+<li><strong>Why:</strong> The tests verify FR-3, FR-5, FR-12, FR-18, FR-19 and FR-21, and hard case 4, through balance, hold, limit and concurrency cases.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Postgres service in CI</h5>
+<ul>
+<li><strong>What:</strong> I used a PostgreSQL 16 service in <code>.github/workflows/ci.yml</code> and passed the test database URL to pytest.</li>
+<li><strong>Why:</strong> This satisfies NFR-5 by testing migrations and database operations on the same PostgreSQL type used by the Docker application.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
 </article>
 <article class="contrib" id="alaa-mamdouh">
-<h3>Alaa Mamdouh</h3>
-<p class="pending">Not added yet. Alaa adds <code>docs/contributions/alaa-mamdouh.md</code>, using <code>_TEMPLATE.md</code> as the guide.</p>
+<h3>Alaa Mamdouh · Quality, CI and Interaction Design</h3>
+<h4>Phase 1</h4>
+<h5>User stories US-22 to US-28</h5>
+<p>Seven user stories, one per requirement, with given/when/then criteria: notifications and retries, editable fees and limits, audit log, daily reconciliation, refunds and daily totals.</p>
+<ul>
+<li><strong>One story per requirement.</strong> It makes coverage easy to check against FR-22 to FR-28.</li>
+<li><strong>Concrete numbers in the criteria.</strong> For example, "retried 3 times, then marked undelivered", so every criterion can become a test (hard case 5).</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> the stories had to be testable, because Phase 2 tests and hard cases come directly from them.</p>
+</blockquote>
+<h5>GitHub Actions CI and FastAPI skeleton</h5>
+<p>The workflow in <code>.github/workflows/ci.yml</code> runs on every push: set up Python 3.12, install dependencies, build check, lint with <code>ruff</code>, test with <code>pytest</code>. The skeleton is <code>app/main.py</code> with <code>GET /</code> and a first test in <code>tests/test_main.py</code>.</p>
+<ul>
+<li><strong>Lint and test on every push.</strong> Problems show up before review, not after merge.</li>
+<li><strong>A first real test from day one.</strong> The pipeline has something to run, and the team has a pattern for later tests.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> the brief asks for a pipeline that builds, lints and tests, and FastAPI gives OpenAPI documentation for free.</p>
+</blockquote>
+<h5>Sequence diagrams: pay a bill and refund a failed payment</h5>
+<p>Files: <code>docs/design/sequence-pay-a-bill.mmd</code> and <code>docs/design/sequence-refund-failed-payment.mmd</code>.</p>
+<div class="mermaid-box"><pre class="mermaid">sequenceDiagram
+    participant Customer
+    participant Payment
+    participant Biller
+    participant Wallet
+    participant Ledger
+    participant NotificationService
+
+    %% Bill inquiry and price
+    Customer-&gt;&gt;Customer: payBill()
+    Customer-&gt;&gt;Payment: initiatePayment()
+    Payment-&gt;&gt;Biller: inquireBill()
+    Biller--&gt;&gt;Payment: bill amount
+    Payment-&gt;&gt;Payment: calculate service fee (configured fee rules)
+    Payment-&gt;&gt;Payment: calculate total amount (bill amount + fee)
+    Payment--&gt;&gt;Customer: show bill amount, fee and total amount
+    Customer-&gt;&gt;Payment: confirm payment
+
+    %% Checks (nothing is held yet)
+    Payment-&gt;&gt;Payment: fraud checks (daily limit, velocity rule)
+    Payment-&gt;&gt;Wallet: check available balance
+    Wallet--&gt;&gt;Payment: available balance
+
+    alt Fraud check fails or insufficient balance
+        Payment--&gt;&gt;Customer: REJECTED (no money held)
+    else All checks pass
+        %% Hold funds (not yet a final charge)
+        Payment-&gt;&gt;Wallet: holdFunds()
+        Wallet-&gt;&gt;Ledger: record hold (available to held)
+        Ledger--&gt;&gt;Wallet: entry recorded
+        Wallet--&gt;&gt;Payment: funds held
+
+        Payment-&gt;&gt;Biller: processPayment(payment)
+
+        alt Biller confirms the payment
+            Biller--&gt;&gt;Payment: confirmed
+            Note over Payment: status = COMPLETED
+            %% Final charge
+            Payment-&gt;&gt;Ledger: convert held funds into final charge
+            Payment-&gt;&gt;Ledger: record service fee income
+            opt Agent involved
+                Payment-&gt;&gt;Ledger: record agent commission
+            end
+            Payment--&gt;&gt;Customer: COMPLETED
+            Payment-&gt;&gt;NotificationService: send SMS and push notification
+            NotificationService--&gt;&gt;Customer: SMS and push notification
+
+        else Biller refuses the payment
+            Biller--&gt;&gt;Payment: refused (failure reason)
+            Note over Payment: status = FAILED
+            %% Release hold
+            Payment-&gt;&gt;Ledger: release held funds (held to available)
+            Payment--&gt;&gt;Customer: FAILED (failure reason)
+            Payment-&gt;&gt;NotificationService: notify failure reason
+            NotificationService--&gt;&gt;Customer: failure notification
+
+        else Biller does not respond within 10 seconds
+            Note over Payment: status = UNKNOWN
+            Note over Payment,Wallet: Funds stay held (no release, no refund)
+            Payment--&gt;&gt;Customer: payment is still being processed
+
+            loop Up to 3 re-queries (after 1, 5 and 15 minutes)
+                Payment-&gt;&gt;Biller: re-query payment status
+                Biller--&gt;&gt;Payment: result
+            end
+            Note over Payment: Still unknown after 3 re-queries, waits for reconciliation. Funds remain held
+        end
+    end
+</pre></div>
+<p><em>Source: <a href="https://github.com/roonaa2/PayLink-Project/blob/main/docs/design/sequence-pay-a-bill.mmd">docs/design/sequence-pay-a-bill.mmd</a>.</em></p>
+<div class="mermaid-box"><pre class="mermaid">sequenceDiagram
+    participant Customer
+    participant Payment
+    participant Biller
+    participant Wallet
+    participant Ledger
+    participant NotificationService
+
+    Payment-&gt;&gt;Biller: processPayment(payment)
+    Biller--&gt;&gt;Payment: REJECTED
+
+    Payment-&gt;&gt;Payment: markAsFailed()
+    Payment-&gt;&gt;Wallet: releaseHeldFunds()
+    Wallet-&gt;&gt;Ledger: recordRefund(payment, amount)
+    Ledger--&gt;&gt;Wallet: RefundRecorded
+    Wallet--&gt;&gt;Payment: FundsReleased
+
+    Payment-&gt;&gt;NotificationService: sendFailureNotification(Customer, reason)
+    NotificationService--&gt;&gt;Customer: Refund confirmation
+</pre></div>
+<p><em>Source: <a href="https://github.com/roonaa2/PayLink-Project/blob/main/docs/design/sequence-refund-failed-payment.mmd">docs/design/sequence-refund-failed-payment.mmd</a>.</em></p>
+<h6>Why the diagrams are this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Design choice</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fee and fraud checks before the biller call</strong></td>
+<td>The customer sees the total first and bad payments stop early</td>
+<td>FR-8, FR-16, FR-18</td>
+</tr>
+<tr>
+<td><strong>Funds are held before the biller is called</strong></td>
+<td>A slow or failed biller never leaves the customer charged for nothing</td>
+<td>FR-11, hard cases 2 and 3</td>
+</tr>
+<tr>
+<td><strong>Refusal releases the hold through the ledger and notifies the customer</strong></td>
+<td>Every money movement is recorded and the customer gets a clear reason</td>
+<td>FR-5, FR-22</td>
+</tr>
+</tbody>
+</table></div>
+<h6>The AI error I fixed</h6>
+<p>The first diagram (prompt log entry 1) deducted money from the wallet directly, with no hold, no ledger, no Unknown path and no notifications. I asked again, naming fees, fraud checks and holding funds before the biller call.</p>
+<h4>Phase 2</h4>
+<p>Part 4: Catalog, Fees and Notifications. Branch <code>alaa_dev</code>.</p>
+<h5>Fees and agent commission (FR-16, FR-17)</h5>
+<p>Code in <code>app/fees/</code>: <code>service.py</code>, <code>config.json</code> and <code>router.py</code> (<code>GET /fees/quote</code>). Tests: <code>tests/test_fees.py</code> and <code>tests/test_fees_api.py</code>.</p>
+<ul>
+<li><strong>Strategy pattern.</strong> Each fee type (fixed, percentage, tiered) is one function chosen from the config. A new fee type is a new function and one entry, with no change to <code>quote_fee</code>.</li>
+<li><strong>Rules in configuration.</strong> Amounts, rates, the promotion dates and the 40% commission are in <code>config.json</code>, as the brief requires.</li>
+<li><strong>Decimal, never float.</strong> <code>quote_fee</code> refuses a float with a <code>TypeError</code>. Rounding is half up to 2 places (my choice, to confirm with the team).</li>
+<li><strong>Promotion is checked first.</strong> Inside its start and end dates (both included), the chosen biller's fee is 0.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> fees change often and must be exact, so the rules live in data and the calculation lives in one small, tested place.</p>
+</blockquote>
+<h5>Biller catalog (FR-6, FR-7)</h5>
+<p>Code in <code>app/biller_catalog/</code> and the Alembic migration in <code>migrations/</code>. Tests: <code>tests/test_catalog.py</code>.</p>
+<ul>
+<li><strong>Billers and their required fields are stored in PostgreSQL.</strong> Admins add, edit and disable billers; customers list active billers with the fields each needs (meter number, phone number).</li>
+<li><strong>Min and max amounts are validated.</strong> A biller with min above max is refused with 422, and a duplicate code with 409.</li>
+<li><strong>Schema by migration.</strong> The tables are created by <code>alembic upgrade head</code>, so anyone can rebuild them from the repository.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> adding a biller should be data, not code, which supports hard case 8.</p>
+</blockquote>
+<h5>Notifications with retries (FR-22, FR-23, hard case 5)</h5>
+<p>Code in <code>app/notifications/</code>: <code>service.py</code>, <code>broker.py</code> and <code>worker.py</code>. Tests: <code>tests/test_notifications.py</code> and <code>tests/test_broker.py</code>.</p>
+<ul>
+<li><strong>Observer pattern.</strong> <code>PaymentEvents</code> is the subject; SMS and push are observers. A new channel is one <code>subscribe</code> call, and one failing channel does not stop the others.</li>
+<li><strong>3 retries, then undelivered.</strong> If the provider is down, the message is tried once and retried 3 times, then marked <code>undelivered</code>. No error reaches the payment (hard case 5).</li>
+<li><strong>RabbitMQ and a separate worker.</strong> The payment publishes an event to a durable queue and the worker sends the messages, so a slow SMS provider never delays a payment. This is the event-driven part.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> a payment must complete even when notifications fail, so sending is moved out of the payment request.</p>
+</blockquote>
+<h5>Reconciliation (FR-26, hard case 7)</h5>
+<p>Code in <code>app/reconciliation/service.py</code>. Tests: <code>tests/test_reconciliation.py</code>.</p>
+<ul>
+<li><strong>Compare by reference.</strong> The settlement file is matched with our payments and three kinds of difference are reported: missing in the file, missing in PayLink, and different amount.</li>
+<li><strong>The file format is my assumption</strong> (<code>reference,amount</code>) and has to be agreed with the mock billers.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> the biller's file is the other side's truth, so differences must be listed, not guessed.</p>
+</blockquote>
+<h5>The AI errors I fixed</h5>
+<ul>
+<li><strong>Entry 14:</strong> the AI proposed a maximum fee for mobile top-ups. The brief says 1.5% with a minimum of 1 EGP and no maximum, so I rejected it.</li>
+<li><strong>Entry 17:</strong> the AI guessed a corrupted Docker installation for the PostgreSQL <code>exec format error</code>. A reset did not help; a test showed <code>postgres:16-alpine</code> runs, so we changed the image.</li>
+<li><strong>Entry 18:</strong> the broker test passed with a fake channel, but the real worker crashed because RabbitMQ 4 refuses a temporary queue. We made the queue durable.</li>
+</ul>
+<h5>TDD and AI use</h5>
+<p>The first fee tests were written together with the fee code, so they are not TDD evidence. For the fee endpoint, catalog, notifications, broker and reconciliation, the failing test was committed before the code. Claude wrote most of the code and tests for this part; I ran them, fixed the setup problems and reviewed the results.</p>
 </article>
 <!-- CONTRIBUTIONS:END -->
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>dbd2e5b</code> on 2026-12-16 20:48 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>355be23</code> on 2026-12-18 15:17 UTC.
     </footer>
   </main>
 </div>

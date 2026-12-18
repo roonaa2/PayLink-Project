@@ -63,6 +63,18 @@ class CustomerAccountResponse(BaseModel):
     verification_level: str
 
 
+class AgentRegistrationRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(min_length=1, max_length=20)
+    shop_name: str = Field(min_length=1, max_length=100)
+
+
+class AgentAccountResponse(BaseModel):
+    user_id: UUID
+    wallet_id: UUID
+    shop_name: str
+
+
 class CustomerUpgradeRequest(BaseModel):
     actor_id: UUID
 

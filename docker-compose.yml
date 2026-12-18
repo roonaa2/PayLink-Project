@@ -13,6 +13,10 @@ services:
       TOPUPNET_URL: http://mock-billers:9000/topupnet
       TOPUPNET_CALLBACK_URL: http://backend:8000/callbacks/topupnet
       BILLER_TIMEOUT_SECONDS: ${BILLER_TIMEOUT_SECONDS:-10}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      # The load test sets this high; the business rule is 5 payments per minute.
+      PAYLINK_VELOCITY_PAYMENT_THRESHOLD: ${PAYLINK_VELOCITY_PAYMENT_THRESHOLD:-5}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}  # number of uvicorn server processes
     depends_on:
       db:
         condition: service_healthy
@@ -88,7 +92,23 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    
+    restart: on-failure  # e.g. when RabbitMQ restarts, the worker reconnects instead of staying down
+
+  reconciliation-worker:
+    build: .
+    command: python -m app.reconciliation.worker
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      DATABASE_URL: postgresql+psycopg://paylink_user:paylink_password@db:5432/paylink_db
+    depends_on:
+      rabbitmq:
+        condition: service_started
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: on-failure  # same as the notification worker
+
 
 volumes:
   postgres_data:
