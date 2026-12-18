@@ -1,12 +1,12 @@
 fastapi
 uvicorn[standard]
+sqlalchemy>=2.0
+psycopg[binary]
+alembic
 pytest
 pytest-asyncio
 pytest-cov
 httpx
 httpx2
-sqlalchemy
-alembic
-psycopg[binary]
 python-dotenv
 pika

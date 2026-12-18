@@ -5,6 +5,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      # inside Docker the database host is the service name "db", not localhost
       DATABASE_URL: postgresql+psycopg://paylink_user:paylink_password@db:5432/paylink_db
       ELECTROCO_URL: http://mock-billers:9000/electroco
       ELECTROCO_SECRET: ${ELECTROCO_SECRET:-local-dev-secret}
@@ -51,7 +52,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U paylink_user -d paylink_db"]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
 
   mock-billers:
     build:
