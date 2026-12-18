@@ -1643,6 +1643,64 @@
 <blockquote>
 <p><strong>AI vs. me:</strong> I decided that I would fix it and tell Alaa. Claude Code wrote the failing test, the fix and the migration, and found the missing restart rule in the Docker test.</p>
 </blockquote>
+<h5>2026-12-18 · Finished the missing code: commission, fee income, reconciliation, load test</h5>
+<p>The brief asks Payment Processing to run every step of section 2.2. Four steps were still missing in the code.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>How</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Agent commission</strong></td>
+<td>A payment can carry <code>agent_id</code>. When it completes, 40% of the fee (Alaa's <code>commission()</code>, rate from config) is credited to the agent's wallet as COMMISSION. An agent id that is not an agent is Rejected. <code>POST /agents/register</code> creates a shop with a wallet</td>
+<td>2.2 step 7, 2.6, FR-17</td>
+</tr>
+<tr>
+<td><strong>PayLink fee income</strong></td>
+<td>The rest of the fee is credited to PayLink's own wallet (Arwa's seeded company wallet) as FEE. It happens in the <strong>same transaction</strong> as the capture, so a fee is never counted without the payment, or the other way round</td>
+<td>2.2 step 7</td>
+</tr>
+<tr>
+<td><strong>Reconciliation with real payments</strong></td>
+<td><code>POST /reconciliation/settlements</code> saves the biller's file and puts it on a RabbitMQ queue. A new <code>reconciliation-worker</code> container reads our real payments for that day, settles <strong>Unknown</strong> payments (in the file → Completed; not in the file → Failed and the held money returned), and reports missing payments, wrong amounts and payments we refunded but the biller says were paid (hard case 7). <code>GET /reconciliation/reports/{id}</code> shows the result; <code>GET /reconciliation/daily-totals?day=</code> uses real payments</td>
+<td>2.5 (Unknown → Completed or Failed), FR-11, FR-28, Phase 2 item 4, hard case 7</td>
+</tr>
+<tr>
+<td><strong>Load test again</strong></td>
+<td>With the real wallet: 35 payments per second, 0 failures, no double charge (<code>docs/reports/load-test.md</code>)</td>
+<td>NFR-3</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why these choices:</strong>
+- The worker runs in its <strong>own container</strong>, so a large settlement file never slows down payments. If RabbitMQ is down, the API answers 503 and marks the report FAILED, so a file is never silently lost.
+- The worker is safe to run twice on the same file: it only touches PENDING reports, and <code>settle_unknown</code> only changes payments that are still Unknown.
+- Settling Unknown from the settlement file is not the "automatic refund" the brief forbids. The file is the biller's own statement of what it was paid.
+- Payment Processing still talks to other modules only through <code>ports.py</code> and <code>integrations.py</code>: <code>Wallet.share_fee</code>, <code>Accounts.is_agent</code> and <code>Fees.commission_on</code> are new.</p>
+<p><strong>Files in other members' modules (they should review):</strong>
+- <strong>Arwa:</strong> <code>credit</code> now accepts the FEE entry type (<code>app/accounts_wallet/service.py</code>), and there is a new agent registration endpoint and schemas (<code>router.py</code>, <code>schemas.py</code>).
+- <strong>Alaa:</strong> <code>app/reconciliation/</code> has a new <code>models.py</code>, <code>runner.py</code>, <code>broker.py</code>, <code>worker.py</code> and three new endpoints. Her old endpoints and tests are unchanged.</p>
+<p><strong>Tests:</strong>
+- 4 fake-wallet tests and 2 real-ledger tests for commission and fee income;
+- 3 PostgreSQL tests for reconciliation;
+- 5 API tests for the settlement endpoints;
+- 2 tests for agent registration;
+- 1 test for a slow RabbitMQ restart.</p>
+<p>The publisher now waits up to about 100 s, because in Docker one SMS was lost when RabbitMQ took longer than 14 s to restart.</p>
+<p><strong>Migrations:</strong>
+- <code>5b7e2a91c4d0</code> adds <code>payments.agent_id</code>;
+- <code>7f3c9d2e8a15</code> adds <code>reconciliation_reports</code>.</p>
+<p><strong>Results:</strong>
+- 231 tests on PostgreSQL, coverage 91%;
+- one migration head, no drift, downgrade and upgrade both work;
+- Docker from zero: 31 REST endpoints, the agent got 1.00 and PayLink 1.50 of a 2.50 fee, two Unknown payments were settled through the broker, and hard cases 1, 3, 4, 5 and 6 still pass.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked to finish everything missing in the code, after checking in the brief that fee income, commission and reconciliation through the broker are required. Claude Code wrote the tests first, then the code. It first added a duplicate fee-wallet migration, then removed it after finding Arwa's. I decided that the settlement file counts as the biller's confirmation for Unknown payments, and that these changes stay uncommitted until I review them.</p>
+</blockquote>
 </article>
 <article class="contrib" id="arwa-bashier">
 <h3>Arwa Bashier</h3>
@@ -1905,7 +1963,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>90a6da4</code> on 2026-12-18 13:47 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>7ba9502</code> on 2026-12-18 15:03 UTC.
     </footer>
   </main>
 </div>

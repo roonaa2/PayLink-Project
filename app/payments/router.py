@@ -59,6 +59,7 @@ class InquiryIn(BaseModel):
 
 class PaymentIn(BaseModel):
     customer_id: uuid.UUID
+    agent_id: uuid.UUID | None = None  # when paying at an agent's shop
     biller_code: str
     account_ref: str = Field(min_length=1, max_length=100)
     amount: Amount
@@ -95,6 +96,7 @@ class StateChangeOut(Out):
 class PaymentOut(Out):
     reference: str
     customer_id: uuid.UUID
+    agent_id: uuid.UUID | None
     biller_code: str
     account_ref: str
     amount: Decimal

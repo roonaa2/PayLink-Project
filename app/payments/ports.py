@@ -46,6 +46,15 @@ class Wallet(Protocol):
     def refund(self, customer_id: uuid.UUID, amount: Decimal, payment_id: uuid.UUID) -> None:
         """Support approved a refund of a completed payment: add the money back."""
 
+    def share_fee(
+        self,
+        payment_id: uuid.UUID,
+        agent_id: uuid.UUID | None,
+        agent_share: Decimal,
+        paylink_share: Decimal,
+    ) -> None:
+        """The payment completed: the agent's commission and PayLink's fee income."""
+
 
 class Accounts(Protocol):
     """Owner: Accounts and Wallet (limits, velocity and blocking)."""
@@ -54,6 +63,8 @@ class Accounts(Protocol):
         """None means the customer may pay this amount."""
 
     def phone_of(self, customer_id: uuid.UUID) -> str: ...
+
+    def is_agent(self, agent_id: uuid.UUID) -> bool: ...
 
 
 class Catalog(Protocol):
@@ -66,6 +77,9 @@ class Fees(Protocol):
     """Owner: Fees and Commissions."""
 
     def fee_for(self, biller: BillerInfo, amount: Decimal) -> Decimal: ...
+
+    def commission_on(self, fee: Decimal) -> Decimal:
+        """The agent's share of a fee (40% in the configuration)."""
 
 
 @dataclass(frozen=True)

@@ -24,6 +24,7 @@ class Payment(Base):
     reference: Mapped[str] = mapped_column(String(40), unique=True)
     idempotency_key: Mapped[str] = mapped_column(String(64), unique=True)
     customer_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # paid at an agent's shop
     biller_code: Mapped[str] = mapped_column(String(50))
     account_ref: Mapped[str] = mapped_column(String(100))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))

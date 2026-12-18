@@ -1,9 +1,24 @@
 # Load test: payments per second (NFR-3)
 
 **Target:** 100 payments per second for 1 minute against the mock billers.
-**Result:** not reached on one laptop. The best run was **62 payments per second**, with no lost and no double payments.
+**Result:** not reached on one laptop. With the real wallet (final system, 18 December) it was **35 payments per second**, with no failed, lost or double payments. The earlier 62 per second was measured with a temporary in-memory wallet.
 
-## Results (17 December 2026)
+## Final result (18 December 2026, real wallet, everything in Docker)
+
+| Server processes | Payments/s | Payments in 60 s | Median time | 95% under | Failed | Ended Unknown |
+|---|---|---|---|---|---|---|
+| 4 | **35** | 2,131 | 2.6 s | 4.3 s | 0 | 0 |
+
+Checked in the database after the run:
+
+- 2,131 payments, all Completed.
+- Exactly one HOLD, one CAPTURE and one FEE ledger entry per payment: nobody was charged twice.
+- Held money left over: 0.00 EGP.
+- PayLink fee income: 5,327.50 EGP = 2,131 × 2.50, so fee income is credited under load too.
+
+Each payment now does more database work than on 17 December: the wallet row lock, the velocity and daily-limit checks, and the HOLD, CAPTURE and FEE ledger entries. That is why it is slower than the earlier run. The money is correct, which matters more than speed.
+
+## Earlier results (17 December 2026, in-memory wallet stand-in)
 
 | Server processes | Payments/s | Payments in 60 s | Median time | 95% under | Ended Unknown |
 |---|---|---|---|---|---|
@@ -16,7 +31,7 @@ After each run the database was checked: every payment was either Completed or U
 
 - One laptop with 4 CPU cores, running **everything**: the load generator, the mock billers, the backend, PostgreSQL 16 and RabbitMQ.
 - Locust with 100 customers, each starting one ElectroCo payment per second: `load_tests/pay_bills.py`.
-- The wallet was the temporary in-memory stand-in. On 18 December the real wallet (Arwa's ledger) was connected, which adds database work, so these numbers must be measured again. The script now registers and tops up a real customer first, and pays 50 EGP so 60 payments a minute stay under the daily limit.
+- 18 December: Arwa's real wallet (PostgreSQL ledger). Each test customer registers and tops up first, and pays 50 EGP, so 60 payments a minute stay under the daily limit. 17 December: a temporary in-memory wallet.
 
 ## Why it is slower than the target
 
@@ -35,9 +50,9 @@ With several processes, two of them could re-query the same Unknown payment toge
 ## Run it again
 
 ```
-docker compose up -d --build
-alembic upgrade head
+PAYLINK_VELOCITY_PAYMENT_THRESHOLD=100000 WEB_CONCURRENCY=4 docker compose up -d --build --wait
+curl -X POST http://localhost:8000/billers -H "Content-Type: application/json" -d '{"code":"ELECTROCO","name":"ElectroCo","category":"electricity","min_amount":"5.00","max_amount":"10000.00","fields":["meter"]}'
 locust -f load_tests/pay_bills.py --headless -u 100 -r 100 -t 60s --stop-timeout 20 -H http://localhost:8000
 ```
 
-`alembic` needs `DATABASE_URL` to point to the database, and the ElectroCo biller must first be added with `POST /billers`. Start the backend with `PAYLINK_VELOCITY_PAYMENT_THRESHOLD=100000`: each test customer pays once a second, and the real velocity rule would block it after 5 payments.
+The migrations run by themselves (the `migrate` service). `PAYLINK_VELOCITY_PAYMENT_THRESHOLD=100000` is for this test only: each test customer pays once a second, and the real rule (5 a minute) would block it. `WEB_CONCURRENCY` is the number of server processes. Afterwards, run `docker compose up -d` without them to go back to the real rules.

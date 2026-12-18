@@ -4,11 +4,11 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -40,10 +40,12 @@ class PaymentRequest:
     account_ref: str
     amount: Decimal
     idempotency_key: str
+    agent_id: uuid.UUID | None = None  # set when the customer pays at an agent's shop
 
     def is_same_as(self, payment: Payment) -> bool:
         return (
             payment.customer_id == self.customer_id
+            and payment.agent_id == self.agent_id
             and payment.biller_code.upper() == self.biller_code.upper()
             and payment.account_ref == self.account_ref
             and payment.amount == self.amount
@@ -57,6 +59,17 @@ class Quote:
     amount: Decimal
     fee: Decimal
     total: Decimal
+
+
+@dataclass(frozen=True)
+class PaymentRecord:
+    """What reconciliation needs to know about one payment."""
+
+    reference: str
+    biller_code: str
+    amount: Decimal
+    fee: Decimal
+    state: str
 
 
 @dataclass(frozen=True)
@@ -201,6 +214,7 @@ class PaymentService:
             if outcome.status == PaymentStatus.COMPLETED:
                 payment.complete(outcome.message)
                 modules.wallet.capture_hold(payment.id)
+                self._share_fee(payment, modules)
             elif outcome.status == PaymentStatus.FAILED:
                 payment.fail(outcome.message)
                 modules.wallet.release_hold(payment.id)
@@ -210,6 +224,38 @@ class PaymentService:
             phone = modules.accounts.phone_of(payment.customer_id)
         self._tell_customer(payment, phone, outcome)
         return payment
+
+    def records_for_day(self, day: date, biller_code: str | None = None) -> list[PaymentRecord]:
+        """Payments created on this day (UTC), oldest first. Rejected ones never left PayLink."""
+        start = datetime.combine(day, time.min, tzinfo=UTC)
+        conditions = [
+            Payment.created_at >= start,
+            Payment.created_at < start + timedelta(days=1),
+            Payment.state != PaymentState.REJECTED,
+        ]
+        if biller_code:
+            conditions.append(func.upper(Payment.biller_code) == biller_code.upper())
+        with self.sessions() as db:
+            payments = db.scalars(select(Payment).where(*conditions).order_by(Payment.created_at))
+            return [
+                PaymentRecord(p.reference, p.biller_code, p.amount, p.fee, p.state) for p in payments
+            ]
+
+    def settle_unknown(self, reference: str, paid: bool, reason: str) -> Payment:
+        """Reconciliation's answer for an Unknown payment: the biller's own file decides.
+
+        Only an Unknown payment changes. A repeat (the same file twice) changes nothing.
+        """
+        status = PaymentStatus.COMPLETED if paid else PaymentStatus.FAILED
+        payment = self.get(reference)
+        if payment.state != PaymentState.UNKNOWN:
+            return payment
+        return self.apply_outcome(reference, Outcome(status, reason))
+
+    def _share_fee(self, payment: Payment, modules) -> None:
+        """The agent's commission and PayLink's income, in the same transaction as the capture."""
+        agent_share = modules.fees.commission_on(payment.fee) if payment.agent_id else Decimal("0.00")
+        modules.wallet.share_fee(payment.id, payment.agent_id, agent_share, payment.fee - agent_share)
 
     def _still_unclear(self, payment: Payment, outcome: Outcome) -> None:
         """Plan the next question, or stop asking and leave it to reconciliation."""
@@ -264,6 +310,7 @@ class PaymentService:
                 reference=f"PL-{uuid.uuid4().hex[:12].upper()}",
                 idempotency_key=request.idempotency_key,
                 customer_id=request.customer_id,
+                agent_id=request.agent_id,
                 biller_code=biller.code,
                 account_ref=request.account_ref,
                 amount=request.amount,
@@ -275,6 +322,8 @@ class PaymentService:
 
             if not biller.min_amount <= request.amount <= biller.max_amount:
                 reason = f"Amount must be {biller.min_amount} to {biller.max_amount} EGP"
+            elif request.agent_id and not modules.accounts.is_agent(request.agent_id):
+                reason = "Unknown agent"
             else:
                 reason = modules.accounts.refusal_reason(request.customer_id, request.amount)
             if reason:

@@ -47,9 +47,17 @@ def test_event_waits_for_a_broker_that_is_starting(monkeypatch, waits):
     assert waits == [1, 3]
 
 
+def test_event_survives_a_slow_broker_restart(monkeypatch, waits):
+    # Seen in Docker: RabbitMQ took more than 14 s to come back, and one SMS was lost.
+    broker = Broker(monkeypatch, down=4)
+    publisher(waits)._publish(EVENT)
+    assert broker.published == [EVENT]
+    assert sum(waits) >= 44
+
+
 def test_event_is_given_up_after_the_last_wait_and_logged(monkeypatch, waits, caplog):
     broker = Broker(monkeypatch, down=99)
     publisher(waits)._publish(EVENT)
     assert broker.published == []
-    assert waits == [1, 3, 10]
+    assert waits == [1, 3, 10, 30, 60]
     assert "event PL-1 lost" in caplog.text

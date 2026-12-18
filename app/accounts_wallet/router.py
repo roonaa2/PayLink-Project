@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.accounts_wallet.exceptions import PermissionDenied
 from app.accounts_wallet.models import (
+    Agent,
     AuditRecord,
     Customer,
     Employee,
@@ -15,6 +16,8 @@ from app.accounts_wallet.models import (
     Wallet,
 )
 from app.accounts_wallet.schemas import (
+    AgentAccountResponse,
+    AgentRegistrationRequest,
     BlockStatusResponse,
     BlockUserRequest,
     CustomerAccountResponse,
@@ -69,6 +72,35 @@ def register_customer(
         wallet_id=wallet.id,
         verification_level=customer.verification_level,
     )
+
+
+@router.post(
+    "/agents/register",
+    response_model=AgentAccountResponse,
+    status_code=201,
+    summary="Register agent (shop)",
+)
+def register_agent(
+    payload: AgentRegistrationRequest,
+    session: Annotated[Session, Depends(get_session)],
+) -> AgentAccountResponse:
+    """Same steps as register_customer; the wallet receives the 40% commission."""
+    if session.scalar(select(User.id).where(User.phone == payload.phone)) is not None:
+        raise HTTPException(status_code=409, detail="Phone number is already registered")
+
+    user = User(name=payload.name, phone=payload.phone, user_type="AGENT")
+    session.add(user)
+    try:
+        session.flush()
+        agent = Agent(user_id=user.id, shop_name=payload.shop_name)
+        wallet = Wallet(user_id=user.id)
+        session.add_all((agent, wallet))
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Phone number is already registered") from error
+
+    return AgentAccountResponse(user_id=user.id, wallet_id=wallet.id, shop_name=agent.shop_name)
 
 
 @router.post(

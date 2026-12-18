@@ -96,6 +96,8 @@
     <label>Biller</label><select id="biller"></select>
     <label>Account (meter, water account or phone number)</label><input id="account" value="01000000000">
     <label>Amount (EGP)</label><input id="amount" value="350.00">
+    <label><input type="checkbox" id="at-agent" style="width:auto"> Paid at an agent's shop (the agent gets 40% of the fee)</label>
+    <div id="agent-info" class="hint"></div>
     <div class="row">
       <button class="plain" onclick="inquire()">Check bill and fee</button>
       <button onclick="pay(false)">Pay</button>
@@ -237,6 +239,8 @@ function showCustomer() {
 }
 
 async function refreshWallet() {
+  // A saved agent from an old database is forgotten; a new one is made on the next agent payment.
+  showAgentBalance().catch(() => { agent = null; localStorage.removeItem("paylink-agent"); });
   if (!customer) return;
   try {
     const balance = await api("GET", `/wallets/${customer.wallet_id}`);
@@ -259,13 +263,32 @@ async function inquire() {
   } catch (error) { showError("pay-result", error); }
 }
 
+let agent = JSON.parse(localStorage.getItem("paylink-agent") || "null");
+
+async function demoAgent() {
+  // One demo shop, made the first time it is needed and kept in this browser.
+  if (!agent) {
+    const phone = "02" + String(Date.now()).slice(-9);
+    agent = await api("POST", "/agents/register", { name: "Demo agent", phone, shop_name: "Demo shop" });
+    localStorage.setItem("paylink-agent", JSON.stringify(agent));
+  }
+  return agent;
+}
+
+async function showAgentBalance() {
+  if (!agent) return;
+  const wallet = await api("GET", `/wallets/${agent.wallet_id}`);
+  $("agent-info").textContent = `${agent.shop_name}: commission balance ${wallet.available} EGP`;
+}
+
 async function pay(again) {
   if (!customer) return alert("Register a customer first.");
   if (!again) {
-    lastPayment = {
-      key: crypto.randomUUID(),   // a new Idempotency-Key for each new payment
-      body: { customer_id: customer.user_id, biller_code: $("biller").value, account_ref: $("account").value, amount: $("amount").value },
-    };
+    const body = { customer_id: customer.user_id, biller_code: $("biller").value, account_ref: $("account").value, amount: $("amount").value };
+    if ($("at-agent").checked) {
+      try { body.agent_id = (await demoAgent()).user_id; } catch (error) { return alert(error.message); }
+    }
+    lastPayment = { key: crypto.randomUUID(), body };   // a new Idempotency-Key for each new payment
   }
   $("pay-result").replaceChildren(el("div", "Paying...", "box"));
   try {

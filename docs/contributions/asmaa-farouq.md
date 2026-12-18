@@ -348,3 +348,44 @@ The full Docker test after the merge showed that **no SMS were sent**. Two probl
 **Results:** 214 tests passed (coverage 92%); 9 migrations, one head, no drift, downgrade and upgrade both work. In Docker from zero: all six SMS of the scenario were sent and logged, including the one for a payment made while RabbitMQ was stopped, and the worker restarted by itself.
 
 > **AI vs. me:** I decided that I would fix it and tell Alaa. Claude Code wrote the failing test, the fix and the migration, and found the missing restart rule in the Docker test.
+
+### 2026-12-18 · Finished the missing code: commission, fee income, reconciliation, load test
+
+The brief asks Payment Processing to run every step of section 2.2. Four steps were still missing in the code.
+
+| What | How | Requirement |
+|---|---|---|
+| **Agent commission** | A payment can carry `agent_id`. When it completes, 40% of the fee (Alaa's `commission()`, rate from config) is credited to the agent's wallet as COMMISSION. An agent id that is not an agent is Rejected. `POST /agents/register` creates a shop with a wallet | 2.2 step 7, 2.6, FR-17 |
+| **PayLink fee income** | The rest of the fee is credited to PayLink's own wallet (Arwa's seeded company wallet) as FEE. It happens in the **same transaction** as the capture, so a fee is never counted without the payment, or the other way round | 2.2 step 7 |
+| **Reconciliation with real payments** | `POST /reconciliation/settlements` saves the biller's file and puts it on a RabbitMQ queue. A new `reconciliation-worker` container reads our real payments for that day, settles **Unknown** payments (in the file → Completed; not in the file → Failed and the held money returned), and reports missing payments, wrong amounts and payments we refunded but the biller says were paid (hard case 7). `GET /reconciliation/reports/{id}` shows the result; `GET /reconciliation/daily-totals?day=` uses real payments | 2.5 (Unknown → Completed or Failed), FR-11, FR-28, Phase 2 item 4, hard case 7 |
+| **Load test again** | With the real wallet: 35 payments per second, 0 failures, no double charge (`docs/reports/load-test.md`) | NFR-3 |
+
+**Why these choices:**
+- The worker runs in its **own container**, so a large settlement file never slows down payments. If RabbitMQ is down, the API answers 503 and marks the report FAILED, so a file is never silently lost.
+- The worker is safe to run twice on the same file: it only touches PENDING reports, and `settle_unknown` only changes payments that are still Unknown.
+- Settling Unknown from the settlement file is not the "automatic refund" the brief forbids. The file is the biller's own statement of what it was paid.
+- Payment Processing still talks to other modules only through `ports.py` and `integrations.py`: `Wallet.share_fee`, `Accounts.is_agent` and `Fees.commission_on` are new.
+
+**Files in other members' modules (they should review):**
+- **Arwa:** `credit` now accepts the FEE entry type (`app/accounts_wallet/service.py`), and there is a new agent registration endpoint and schemas (`router.py`, `schemas.py`).
+- **Alaa:** `app/reconciliation/` has a new `models.py`, `runner.py`, `broker.py`, `worker.py` and three new endpoints. Her old endpoints and tests are unchanged.
+
+**Tests:**
+- 4 fake-wallet tests and 2 real-ledger tests for commission and fee income;
+- 3 PostgreSQL tests for reconciliation;
+- 5 API tests for the settlement endpoints;
+- 2 tests for agent registration;
+- 1 test for a slow RabbitMQ restart.
+
+The publisher now waits up to about 100 s, because in Docker one SMS was lost when RabbitMQ took longer than 14 s to restart.
+
+**Migrations:**
+- `5b7e2a91c4d0` adds `payments.agent_id`;
+- `7f3c9d2e8a15` adds `reconciliation_reports`.
+
+**Results:**
+- 231 tests on PostgreSQL, coverage 91%;
+- one migration head, no drift, downgrade and upgrade both work;
+- Docker from zero: 31 REST endpoints, the agent got 1.00 and PayLink 1.50 of a 2.50 fee, two Unknown payments were settled through the broker, and hard cases 1, 3, 4, 5 and 6 still pass.
+
+> **AI vs. me:** I asked to finish everything missing in the code, after checking in the brief that fee income, commission and reconciliation through the broker are required. Claude Code wrote the tests first, then the code. It first added a duplicate fee-wallet migration, then removed it after finding Arwa's. I decided that the settlement file counts as the biller's confirmation for Unknown payments, and that these changes stay uncommitted until I review them.

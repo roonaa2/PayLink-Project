@@ -1,4 +1,5 @@
 """FR-9, FR-12 and FR-13: hold first, then ask the biller, then capture or release."""
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -107,3 +108,32 @@ async def test_unknown_biller_creates_no_payment(paylink):
 def test_outcome_for_a_missing_payment(paylink):
     with pytest.raises(PaymentNotFound):
         paylink.service.apply_outcome("PL-NOPE", Outcome(PaymentStatus.COMPLETED, ""))
+
+
+# Fees and commission on completion (business rule: agent gets 40% of the fee).
+
+
+async def test_agent_gets_40_percent_of_the_fee_and_paylink_the_rest(paylink):
+    agent = uuid.uuid4()
+    paylink.accounts.agents = {agent}
+    payment = await paylink.service.pay(paylink.request("350.00", agent_id=agent))
+    assert payment.state == "COMPLETED"
+    assert payment.agent_id == agent
+    assert paylink.wallet.fee_shares == [(agent, Decimal("1.00"), Decimal("1.50"))]
+
+
+async def test_without_an_agent_paylink_keeps_the_whole_fee(paylink):
+    await paylink.service.pay(paylink.request("350.00"))
+    assert paylink.wallet.fee_shares == [(None, Decimal("0.00"), Decimal("2.50"))]
+
+
+async def test_a_failed_payment_shares_no_fee(paylink):
+    paylink.biller.answers = [BillerRejected("Account closed")]
+    await paylink.service.pay(paylink.request())
+    assert paylink.wallet.fee_shares == []
+
+
+async def test_an_unknown_agent_is_rejected(paylink):
+    payment = await paylink.service.pay(paylink.request(agent_id=uuid.uuid4()))
+    assert (payment.state, payment.history[-1].reason) == ("REJECTED", "Unknown agent")
+    assert paylink.wallet.available == Decimal("1000.00")

@@ -19,7 +19,7 @@ async def test_completed_payment_is_held_then_captured_in_the_ledger(real):
     user = real.customer("1000.00", phone="01012345678")
     payment = await real.service.pay(real.request(user, "350.00"))
     assert payment.state == "COMPLETED"
-    assert real.ledger(payment) == ["CAPTURE", "HOLD"]
+    assert real.ledger(payment) == ["CAPTURE", "FEE", "HOLD"]
     balance = real.balance(user)
     assert (balance.available, balance.held) == (Decimal("647.50"), Decimal("0.00"))
     assert real.events[0].phone == "01012345678"
@@ -99,5 +99,22 @@ async def test_approved_refund_gives_back_the_bill_amount_once(real):
     payment = await real.service.pay(real.request(user, "350.00"))
     real.refunds.request(payment.reference, "Paid the wrong meter")
     real.refunds.decide(payment.reference, approve=True, reason="Checked by support")
-    assert real.ledger(payment) == ["CAPTURE", "HOLD", "REFUND"]
+    assert real.ledger(payment) == ["CAPTURE", "FEE", "HOLD", "REFUND"]
     assert real.balance(user).available == Decimal("997.50")
+
+
+async def test_commission_and_fee_income_are_credited_in_the_ledger(real):
+    agent = real.agent()
+    user = real.customer("1000.00")
+    payment = await real.service.pay(real.request(user, "350.00", agent=agent))
+    assert payment.state == "COMPLETED"
+    real.db.expire_all()
+    assert real.entries(agent, payment) == [("COMMISSION", Decimal("1.00"))]
+    assert real.entries(real.company, payment) == [("FEE", Decimal("1.50"))]
+    assert real.balance(agent).available == Decimal("1.00")
+
+
+async def test_without_an_agent_the_whole_fee_is_paylink_income(real):
+    payment = await real.service.pay(real.request(real.customer(), "350.00"))
+    real.db.expire_all()
+    assert real.entries(real.company, payment) == [("FEE", Decimal("2.50"))]

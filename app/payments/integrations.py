@@ -17,12 +17,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.accounts_wallet import exceptions as wallet_errors
-from app.accounts_wallet.models import User, Wallet
-from app.accounts_wallet.service import WalletService
+from app.accounts_wallet.models import Agent, User, Wallet
+from app.accounts_wallet.service import WalletService, get_company_wallet_id
 from app.biller_catalog.models import Biller
+from app.biller_integration.factory import BillerFactory
 from app.biller_integration.models import PaymentStatus
 from app.database import engine
-from app.fees import load_config, quote_fee
+from app.fees import commission, load_config, quote_fee
 from app.fees.router import CONFIG_PATH
 from app.notifications import PaymentEvent
 from app.notifications.broker import QUEUE, publish_event
@@ -53,6 +54,9 @@ class ConfiguredFees:
     def fee_for(self, biller: BillerInfo, amount: Decimal) -> Decimal:
         today = datetime.now(UTC).date()
         return quote_fee(load_config(CONFIG_PATH), biller.code, biller.category, amount, today)
+
+    def commission_on(self, fee: Decimal) -> Decimal:
+        return commission(load_config(CONFIG_PATH), fee)
 
 
 class LedgerWallet:
@@ -91,6 +95,23 @@ class LedgerWallet:
         description = f"Refund for payment {payment_id}"
         self.wallets.credit(wallet_id, amount, "REFUND", description, payment_id)
 
+    def share_fee(
+        self,
+        payment_id: uuid.UUID,
+        agent_id: uuid.UUID | None,
+        agent_share: Decimal,
+        paylink_share: Decimal,
+    ) -> None:
+        # credit() with a payment_id returns the existing entry on a repeat, so never twice.
+        if agent_id is not None and agent_share > 0:
+            agent_wallet = self._wallet_of(agent_id)
+            reason = f"Commission on payment {payment_id}"
+            self.wallets.credit(agent_wallet, agent_share, "COMMISSION", reason, payment_id)
+        if paylink_share > 0:
+            company_wallet = get_company_wallet_id(self.db)
+            reason = f"Fee income from payment {payment_id}"
+            self.wallets.credit(company_wallet, paylink_share, "FEE", reason, payment_id)
+
     def _wallet_of(self, customer_id: uuid.UUID) -> uuid.UUID:
         wallet_id = self.db.scalar(select(Wallet.id).where(Wallet.user_id == customer_id))
         if wallet_id is None:
@@ -112,6 +133,9 @@ class DatabaseAccounts:
     def phone_of(self, customer_id: uuid.UUID) -> str:
         return self.db.scalar(select(User.phone).where(User.id == customer_id)) or ""
 
+    def is_agent(self, agent_id: uuid.UUID) -> bool:
+        return self.db.get(Agent, agent_id) is not None
+
 
 def connect_modules(db: Session) -> Modules:
     """The real modules, all using the payment's own database session."""
@@ -121,7 +145,7 @@ def connect_modules(db: Session) -> Modules:
 class RabbitPublisher:
     """Publishes events from its own thread, so a payment never waits for the broker."""
 
-    WAITS = (1, 3, 10)  # seconds between tries: enough for RabbitMQ to restart
+    WAITS = (1, 3, 10, 30, 60)  # seconds between tries: about 100 s, a slow RabbitMQ restart
 
     def __init__(self, url: str, sleep=time.sleep):
         self.url = url
@@ -164,6 +188,11 @@ def callback_handler(service: PaymentService):
             log.warning("callback for an unknown payment: %s", payment_reference)
 
     return handle
+
+
+def worker_payment_service(sessions: sessionmaker, notify) -> PaymentService:
+    """For the reconciliation worker: it settles payments, but never calls a biller."""
+    return PaymentService(sessions, connect_modules, BillerFactory({}), notify, PaymentSettings())
 
 
 @asynccontextmanager

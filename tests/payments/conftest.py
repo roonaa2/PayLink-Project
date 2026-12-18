@@ -13,8 +13,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.accounts_wallet.models import LedgerEntry, User, Wallet
-from app.accounts_wallet.service import WalletService
+from app.accounts_wallet.models import Agent, LedgerEntry, User, Wallet
+from app.accounts_wallet.service import COMPANY_FEE_USER_PHONE, WalletService
 from app.biller_integration.base import BillerAdapter
 from app.biller_integration.factory import BillerFactory
 from app.biller_integration.models import InquiryResult, PaymentResult, PaymentStatus
@@ -32,6 +32,7 @@ class FakeWallet:
     def __init__(self, available: str):
         self.available = Decimal(available)
         self.holds: dict[uuid.UUID, Decimal] = {}
+        self.fee_shares = []
 
     @property
     def held(self) -> Decimal:
@@ -52,15 +53,22 @@ class FakeWallet:
     def refund(self, customer_id, amount, payment_id):
         self.available += amount
 
+    def share_fee(self, payment_id, agent_id, agent_share, paylink_share):
+        self.fee_shares.append((agent_id, agent_share, paylink_share))
+
 
 class FakeAccounts:
     refusal = None
+    agents = frozenset()
 
     def refusal_reason(self, customer_id, amount):
         return self.refusal
 
     def phone_of(self, customer_id):
         return "01000000000"
+
+    def is_agent(self, agent_id):
+        return agent_id in self.agents
 
 
 class FakeCatalog:
@@ -73,6 +81,9 @@ class FakeCatalog:
 class FakeFees:
     def fee_for(self, biller, amount):
         return Decimal("2.50")
+
+    def commission_on(self, fee):
+        return (fee * Decimal("0.40")).quantize(Decimal("0.01"))
 
 
 class FakeBiller(BillerAdapter):
@@ -189,6 +200,25 @@ class RealWalletPayLink:
             settings=PaymentSettings(biller_timeout_seconds=0.10),
         )
         self.refunds = RefundService(sessions, connect, self.events.append)
+        self.company = self._company_wallet()
+
+    def _company_wallet(self) -> Wallet:
+        """PayLink's fee-income wallet. In the real database a migration creates it."""
+        user = User(name="PayLink Fee Income", phone=COMPANY_FEE_USER_PHONE, user_type="COMPANY")
+        self.db.add(user)
+        self.db.flush()
+        wallet = Wallet(user_id=user.id)
+        self.db.add(wallet)
+        self.db.commit()
+        return wallet
+
+    def agent(self) -> User:
+        user = User(name="Test agent", phone=uuid.uuid4().hex[:12], user_type="AGENT")
+        self.db.add(user)
+        self.db.flush()
+        self.db.add_all([Agent(user_id=user.id, shop_name="Corner shop"), Wallet(user_id=user.id)])
+        self.db.commit()
+        return user
 
     def customer(self, balance="1000.00", phone=None) -> User:
         user = User(name="Test customer", phone=phone or uuid.uuid4().hex[:12], user_type="CUSTOMER")
@@ -201,8 +231,9 @@ class RealWalletPayLink:
         self.db.commit()
         return user
 
-    def request(self, user, amount="350.00") -> PaymentRequest:
+    def request(self, user, amount="350.00", agent=None) -> PaymentRequest:
         return PaymentRequest(
+            agent_id=agent.id if agent else None,
             customer_id=user.id,
             biller_code="ELECTROCO",
             account_ref="METER-1",
@@ -214,6 +245,16 @@ class RealWalletPayLink:
         self.db.expire_all()
         wallet_id = self.db.scalar(select(Wallet.id).where(Wallet.user_id == user.id))
         return WalletService(self.db).get_balance(wallet_id)
+
+    def entries(self, user_or_wallet, payment):
+        if isinstance(user_or_wallet, Wallet):
+            wallet_id = user_or_wallet.id
+        else:
+            wallet_id = self.db.scalar(select(Wallet.id).where(Wallet.user_id == user_or_wallet.id))
+        query = select(LedgerEntry.entry_type, LedgerEntry.available_delta).where(
+            LedgerEntry.wallet_id == wallet_id, LedgerEntry.payment_id == payment.id
+        )
+        return self.db.execute(query).all()
 
     def ledger(self, payment):
         self.db.expire_all()
