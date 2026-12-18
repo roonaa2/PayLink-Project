@@ -1,7 +1,7 @@
 """payment tables
 
 Revision ID: 9cab28513bdc
-Revises: ca87ce45ce45
+Revises: 8c2f6d14a903
 Create Date: 2026-12-17 21:37:33.216724
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '9cab28513bdc'
-down_revision: Union[str, Sequence[str], None] = 'ca87ce45ce45'
+down_revision: Union[str, Sequence[str], None] = '8c2f6d14a903'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

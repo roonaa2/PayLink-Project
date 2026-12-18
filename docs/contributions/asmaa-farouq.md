@@ -195,4 +195,12 @@ The target of 100 payments per second was **not reached** on one laptop: 38 with
 - The endpoints have no login or role check yet, so anyone can decide a refund.
 - The agent's commission is not credited yet.
 
-> **AI vs. me:** Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 13).
+> **AI vs. me:** Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 16).
+
+### 2026-12-18 · Merged Accounts and Wallet, fixed the site
+
+- **Database migrations had two ends.** Arwa's migrations and my payment tables both followed the catalog migration, so `alembic upgrade head` would have stopped with an error. My migration now runs after Arwa's last one. That was safe because it had not run on any shared database yet.
+- **Prompt-log numbers clashed.** Arwa's entries reached `main` first and kept 13 to 15; mine became 16 and 17.
+- **Arwa's section looked like part of mine on the site.** Her file has no title line, so her notes appeared under my name. The site builder now adds the member's name when a file has no title. I did not edit her file, because each member edits only their own.
+
+> **AI vs. me:** I noticed the site bug and asked for the merge. Claude found the two migration ends, resolved the conflicts and fixed the builder.
