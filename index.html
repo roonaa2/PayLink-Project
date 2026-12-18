@@ -1112,8 +1112,66 @@
 </ul>
 </article>
 <article class="contrib" id="arwa-bashier">
-<h3>Arwa Bashier</h3>
-<p class="pending">Not added yet. Arwa adds <code>docs/contributions/arwa-bashier.md</code>, using <code>_TEMPLATE.md</code> as the guide.</p>
+<h5>Docker PostgreSQL connection</h5>
+<ul>
+<li><strong>What:</strong> I connected the app to PostgreSQL through <code>app/database.py</code> and the <code>db</code> service in <code>docker-compose.yml</code>.</li>
+<li><strong>Why:</strong> This satisfies NFR-1 by running the application and database in a stable Docker environment with a real PostgreSQL connection.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Models and Alembic migrations</h5>
+<ul>
+<li><strong>What:</strong> I defined the eight Accounts and Wallet tables in <code>app/accounts_wallet/models.py</code> and created them in <code>alembic/versions/ba491d869439_create_accounts_wallet_tables.py</code>.</li>
+<li><strong>Why:</strong> The models and migration satisfy FR-2 to FR-5 and NFR-4 by storing account types, wallets, ledger entries, limits and audit data consistently.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Ledger-based balances and credit</h5>
+<ul>
+<li><strong>What:</strong> I implemented balance sums and credit entries in <code>app/accounts_wallet/service.py</code>, using <code>LedgerEntry</code> values in <code>app/accounts_wallet/models.py</code>.</li>
+<li><strong>Why:</strong> Ledger entries satisfy FR-3 and FR-5, and NFR-4, because available and held balances are derived instead of stored as mutable values.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Hold, release and capture</h5>
+<ul>
+<li><strong>What:</strong> I implemented hold, release and capture operations in <code>app/accounts_wallet/service.py</code>, with tests in <code>tests/test_holds.py</code>.</li>
+<li><strong>Why:</strong> These operations satisfy FR-12 and the payment lifecycle, by moving available funds to held funds and then releasing or capturing them.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Hard case 4: simultaneous payments</h5>
+<ul>
+<li><strong>What:</strong> I protected each wallet hold with a PostgreSQL row lock in <code>app/accounts_wallet/service.py</code>, and tested it in <code>tests/test_concurrency.py</code>.</li>
+<li><strong>Why:</strong> This handles hard case 4, when two payments arrive at once, so only enough funds for one payment can be held and the wallet cannot be overspent.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Limits and blocking</h5>
+<ul>
+<li><strong>What:</strong> I implemented verification limits and account blocking in <code>app/accounts_wallet/service.py</code>, with tests in <code>tests/test_limits_blocking.py</code>.</li>
+<li><strong>Why:</strong> This satisfies FR-18, FR-19 and FR-21, and prevents holds for blocked users or payments outside allowed limits.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Audit log</h5>
+<ul>
+<li><strong>What:</strong> I added the <code>AuditRecord</code> model and block or unblock audit entries in <code>app/accounts_wallet/models.py</code> and <code>app/accounts_wallet/service.py</code>.</li>
+<li><strong>Why:</strong> This satisfies NFR-4, because a record stores the actor, action, target, reason and old and new values.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>FastAPI endpoints</h5>
+<ul>
+<li><strong>What:</strong> I implemented wallet and account endpoints in <code>app/accounts_wallet/router.py</code> and request or response models in <code>app/accounts_wallet/schemas.py</code>.</li>
+<li><strong>Why:</strong> The endpoints satisfy FR-3, FR-4 and FR-21 by exposing balance, transaction history, top-up, block and unblock operations.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Tests and coverage</h5>
+<ul>
+<li><strong>What:</strong> I added Accounts and Wallet tests under <code>tests/</code>, especially <code>tests/test_balance_credit.py</code>, <code>tests/test_holds.py</code>, <code>tests/test_limits_blocking.py</code> and <code>tests/test_concurrency.py</code>.</li>
+<li><strong>Why:</strong> The tests verify FR-3, FR-5, FR-12, FR-18, FR-19 and FR-21, and hard case 4, through balance, hold, limit and concurrency cases.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
+<h5>Postgres service in CI</h5>
+<ul>
+<li><strong>What:</strong> I used a PostgreSQL 16 service in <code>.github/workflows/ci.yml</code> and passed the test database URL to pytest.</li>
+<li><strong>Why:</strong> This satisfies NFR-5 by testing migrations and database operations on the same PostgreSQL type used by the Docker application.</li>
+<li><strong>AI error I fixed:</strong> None recorded for this item.</li>
+</ul>
 </article>
 <article class="contrib" id="alaa-mamdouh">
 <h3>Alaa Mamdouh</h3>
@@ -1123,7 +1181,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>9222fcc</code> on 2026-12-18 02:29 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>ca7ca39</code> on 2026-12-18 11:12 UTC.
     </footer>
   </main>
 </div>
