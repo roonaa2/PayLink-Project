@@ -3,8 +3,10 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app.accounts_wallet import models as accounts_wallet_models  # noqa: F401
 from app.biller_catalog import models as biller_catalog_models  # noqa: F401
+from app.payments import models as payment_models  # noqa: F401
 from app.database import DATABASE_URL, Base
 from app.notifications import models as notification_models  # noqa: F401
+from app.reconciliation import models as reconciliation_models  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

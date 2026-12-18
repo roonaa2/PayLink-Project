@@ -15,13 +15,19 @@ from app.biller_integration.callbacks import CallbackStore, create_callback_rout
 from app.biller_integration.factory import build_biller_factory
 from app.fees.router import router as fees_router
 from app.notifications.router import router as notifications_router
+from app.payments.errors import PaymentError
+from app.payments.integrations import payments_running
+from app.payments.router import payment_error_handler
+from app.payments.router import router as payments_router
 from app.reconciliation.router import router as reconciliation_router
+from app.ui import router as ui_router
 
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
     app_instance.state.biller_factory = build_biller_factory()
-    yield
+    async with payments_running(app_instance):
+        yield
     await app_instance.state.biller_factory.close_all()
 
 
@@ -34,6 +40,9 @@ app.include_router(accounts_wallet_router)
 app.include_router(fees_router)
 app.include_router(catalog_router)
 app.include_router(create_callback_router(callback_store))
+app.include_router(payments_router)
+app.include_router(ui_router)
+app.add_exception_handler(PaymentError, payment_error_handler)
 app.include_router(reconciliation_router)
 app.include_router(notifications_router)
 

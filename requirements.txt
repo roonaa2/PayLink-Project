@@ -1,12 +1,17 @@
-fastapi
-uvicorn[standard]
-sqlalchemy>=2.0
-psycopg[binary]
-alembic
-pytest
-pytest-asyncio
-pytest-cov
-httpx
-httpx2
-python-dotenv
-pika
+# Runtime dependencies (installed in the Docker image)
+fastapi==0.168.2
+uvicorn[standard]==0.58.0
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+
+# Database: ORM, PostgreSQL driver, migrations
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+alembic==1.20.1
+
+# Calling billers (timeouts) and the message broker
+httpx==0.29.0
+pika==1.5.2
+
+# Scheduled re-queries of Unknown payments and notification retries
+apscheduler==3.11.3
