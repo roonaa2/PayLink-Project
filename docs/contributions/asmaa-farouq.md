@@ -195,7 +195,7 @@ The target of 100 payments per second was **not reached** on one laptop: 38 with
 - The endpoints have no login or role check yet, so anyone can decide a refund.
 - The agent's commission is not credited yet.
 
-> **AI vs. me:** Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 16).
+> **AI vs. me:** Claude Code wrote the code, the tests and this text, working from my task list: the patterns, the hard cases, the interfaces and the order of work. It also found and fixed an error in its own first idempotency version, which charged twice when identical requests arrived together (prompt log, entry 24).
 
 ### 2026-12-18 · Merged Accounts and Wallet, fixed the site
 
@@ -252,7 +252,7 @@ flowchart LR
 - **For the team:** PayLink's fee is taken from the customer, but it is not yet credited to the company fee wallet, and the agent's 40% commission is not credited either.
 - **Refund amount:** Arwa's `refund()` and my refund disagree about the fee. We should agree on one rule.
 
-> **AI vs. me:** I said yes to connecting the real wallet. Claude Code read Arwa's interface, wrote the tests first, then the adapter, and ran everything on a temporary PostgreSQL. Its first adapter found a velocity block by searching for a word in Arwa's error message; that was fragile, so it now passes her reason on (prompt log, entry 18). Keeping the refund as "amount only" follows the decision I made on 17 December.
+> **AI vs. me:** I said yes to connecting the real wallet. Claude Code read Arwa's interface, wrote the tests first, then the adapter, and ran everything on a temporary PostgreSQL. Its first adapter found a velocity block by searching for a word in Arwa's error message; that was fragile, so it now passes her reason on (prompt log, entry 26). Keeping the refund as "amount only" follows the decision I made on 17 December.
 
 ### 2026-12-18 · First full run with Docker Compose
 
@@ -300,3 +300,51 @@ Tested in Docker: billers, register, top-up, inquiry, the same payment sent twic
 
 > **AI vs. me:** I found the UI line in the brief and asked for a simple page to show the backend. Claude Code wrote the page, the route and the test, and checked every call against the running containers.
 
+
+### 2026-12-18 · Full test of the whole system
+
+Everything was tested the way CI does it, and then over real HTTP in Docker.
+
+| Check | Result |
+|---|---|
+| Compile, Ruff | Passed |
+| All tests on PostgreSQL, with coverage | **199 passed**, coverage **91%** (CI needs 70%) |
+| Migrations on an empty database | All 7 ran; `alembic check` found no difference between the tables and the code; downgrade and upgrade again both work; 13 tables |
+| `docker compose up --build --wait` from zero | All six containers healthy; `/health`, `/docs` and `/app` answer; **22 REST endpoints** in OpenAPI |
+| Over HTTP in Docker | Normal payment; **hard case 1** (same request twice gives one payment); **3** (AquaCo refusal, money back, SMS with the reason); **4** (two payments at once, one rejected, never negative); **5** (broker stopped, the payment still completes); **6** (TopUpNet callback sent twice, completed once, the second logged); refund; the ledger and the SMS worker |
+
+Every hard case 1 to 8 has an automated test (2, 7 and 8 are tested in code, not over HTTP).
+
+#### Two things the test found and I fixed
+
+| Problem | Fix | Why |
+|---|---|---|
+| CI skipped my 2 PostgreSQL tests (10 identical requests at once; two servers re-querying together), because they looked for a setting CI does not set | They now also use CI's `PAYLINK_TEST_DATABASE_URL` | Hard case 1 under real concurrency is now checked on every push |
+| A message published while RabbitMQ was restarting was lost: the publisher tried twice at once and gave up | It now waits 1, 3 and 10 seconds between tries, in its own thread, and logs an error if the broker is still down | A short broker restart no longer loses a customer's SMS, and a payment never waits for it. New test: `tests/payments/test_publisher.py` (written first, failing, then the fix) |
+
+> **AI vs. me:** I asked to test everything. Claude Code ran the checks, noticed the missing SMS messages in the worker log, found the cause and fixed both problems test-first.
+
+### 2026-12-18 · Merged Alaa's and Yara's latest work, tested again
+
+- **Conflicts:** `app/main.py` (both sides added routers; kept both) and the prompt log (numbers clashed; my entries 16, 17 and 18 became **24, 25 and 26**, after Yara's 19 to 23). The "AI was wrong" list on `main` had entries 1 to 12 twice; one copy was removed.
+- **Two migration heads, already on `main`:** Alaa's notification log and Arwa's fee wallet both followed the catalog migration, so `alembic upgrade head` failed on `main` itself. My payment migration, not yet on `main`, now follows **both**, which joins them into one line again. Only my own migration file changed.
+- **Results after the merge:** 212 tests passed (coverage 91%); 8 migrations from zero, no drift, 14 tables; Docker from zero healthy with **27 REST endpoints**; hard cases 1, 3, 4, 5 and 6 passed over HTTP.
+- **Found:** the SMS worker crashes on the first real payment. Alaa's new `notification_log.payment_id` is an integer, but payments send their reference (`PL-...`), which is text. Her tests use SQLite, which does not check column types, so they passed. Fixed the same day, see the next entry.
+
+> **AI vs. me:** I asked to pull `main` and test again. Claude Code merged without committing, resolved the conflicts, fixed the migration heads in my own file and found the worker bug in the full Docker test.
+
+### 2026-12-18 · Fixed the SMS worker after the merge (in Alaa's module, with her agreement through me)
+
+The full Docker test after the merge showed that **no SMS were sent**. Two problems:
+
+| Problem | Fix | Files |
+|---|---|---|
+| `notification_log.payment_id` was an integer, but payments send their reference (`PL-...`), which is text. PostgreSQL refused the row, the worker crashed, and then read the same message again and again | `payment_id` is now text (40 characters) in the model, the event and the `GET /notifications` filter, with a new migration. Alaa's SQLite tests now use `"PL-7"` like real payments | `app/notifications/models.py`, `service.py`, `router.py`, `migrations/versions/d18bccbdc280_…py`, `tests/test_notification_log.py`, `test_notifications.py`, `test_broker.py` |
+| If saving the log failed for any reason, the whole worker stopped | The worker logs the error and goes on: the SMS was already sent, only its record is missing | `app/notifications/worker.py` |
+| The merge removed `restart: on-failure` from the worker, so after a RabbitMQ restart it stayed down | Put back | `docker-compose.yml` |
+
+**Test first:** `tests/test_notification_log_postgres.py` runs on PostgreSQL, because SQLite does not check column types. It failed with the same error as Docker, then passed after the fix.
+
+**Results:** 214 tests passed (coverage 92%); 9 migrations, one head, no drift, downgrade and upgrade both work. In Docker from zero: all six SMS of the scenario were sent and logged, including the one for a payment made while RabbitMQ was stopped, and the worker restarted by itself.
+
+> **AI vs. me:** I decided that I would fix it and tell Alaa. Claude Code wrote the failing test, the fix and the migration, and found the missing restart rule in the Docker test.
