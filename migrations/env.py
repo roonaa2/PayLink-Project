@@ -1,11 +1,10 @@
 from logging.config import fileConfig
-
 from sqlalchemy import engine_from_config, pool
-
 from alembic import context
 from app.accounts_wallet import models as accounts_wallet_models  # noqa: F401
 from app.biller_catalog import models as biller_catalog_models  # noqa: F401
 from app.database import DATABASE_URL, Base
+from app.notifications import models as notification_models  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -16,8 +15,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
+ 
+ 
 config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 target_metadata = Base.metadata
 

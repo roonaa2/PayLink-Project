@@ -4,10 +4,14 @@ import os
 
 import pika
 
+from app.database import SessionLocal
+
 from .broker import QUEUE, handle_message
+from .log import save_results
 from .service import ChannelObserver, PaymentEvents
 
 log = logging.getLogger("notifications")
+RETRY_DELAY = 1.0
 
 
 def mock_send(channel_name):
@@ -17,18 +21,23 @@ def mock_send(channel_name):
     return send
 
 
+def store_result(event, results):
+    with SessionLocal() as db:
+        save_results(db, event, results)
+
+
 def main():
     logging.basicConfig(level=logging.INFO)
     events = PaymentEvents()
     for name in ("sms", "push"):
-        events.subscribe(ChannelObserver(name, mock_send(name)))
+        events.subscribe(ChannelObserver(name, mock_send(name), delay=RETRY_DELAY))
 
     url = os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
     channel = pika.BlockingConnection(pika.URLParameters(url)).channel()
     channel.queue_declare(queue=QUEUE, durable=True)
 
     def on_message(ch, method, properties, body):
-        log.info("result: %s", handle_message(body, events))
+        log.info("result: %s", handle_message(body, events, store_result))
         ch.basic_ack(delivery_tag=method.delivery_tag)
 
     channel.basic_consume(queue=QUEUE, on_message_callback=on_message)

@@ -1,3 +1,3 @@
-from .service import reconcile
+from .service import daily_totals, reconcile
 
-__all__ = ["reconcile"]
+__all__ = ["daily_totals", "reconcile"]
