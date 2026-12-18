@@ -16,6 +16,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mock-billers:
         condition: service_healthy
     healthcheck:
@@ -23,6 +25,17 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  migrate:
+    build: .
+    container_name: paylink-migrate
+    command: alembic upgrade head
+    environment:
+      DATABASE_URL: postgresql+psycopg://paylink_user:paylink_password@db:5432/paylink_db
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   db:
     image: postgres:16-alpine
