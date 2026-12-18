@@ -22,8 +22,11 @@ def mock_send(channel_name):
 
 
 def store_result(event, results):
-    with SessionLocal() as db:
-        save_results(db, event, results)
+    try:
+        with SessionLocal() as db:
+            save_results(db, event, results)
+    except Exception:  # The messages were already sent; only the record of them is missing.
+        log.exception("could not save the notification log for %s", event.payment_id)
 
 
 def main():

@@ -89,7 +89,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    
+    restart: on-failure  # e.g. when RabbitMQ restarts, the worker reconnects instead of staying down
+
 
 volumes:
   postgres_data:
