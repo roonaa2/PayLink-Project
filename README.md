@@ -2,7 +2,7 @@
 
 PayLink is a bill-payment and wallet backend. Customers pay utility bills (electricity, water, mobile top-up, internet) from a digital wallet, through a mobile app or through agents' terminals. This is our Year Work Project.
 
-**Status:** Phase 1 (requirements, design, DevOps foundation)
+**Status:** Phase 2 (working system: six modules, three mock billers, RabbitMQ, CI)
  
 
  
@@ -11,11 +11,16 @@ PayLink is a bill-payment and wallet backend. Customers pay utility bills (elect
 
 ```
 PayLink-Project/
-├── app/                  # FastAPI application
+├── app/                  # FastAPI application, one folder per module
+├── mock_billers/         # ElectroCo, AquaCo and TopUpNet mock servers
+├── migrations/, alembic/ # database migrations (Alembic)
+├── load_tests/           # Locust load test (NFR-3)
 ├── tests/                # automated tests
 ├── docs/
 │   ├── requirements.md   # requirements pack
 │   ├── prompt-log.md     # AI prompt log
+│   ├── patterns/         # design pattern notes
+│   ├── reports/          # load-test report
 │   └── design/           # diagram source files (PlantUML / Mermaid)
 ├── .github/workflows/    # GitHub Actions CI
 ├── Dockerfile
@@ -42,68 +47,71 @@ PayLink-Project/
 
 ## Getting Started
 
-### Prerequisites
+You only need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and Git.
 
-Make sure you have the following installed:
-
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- Git
-
-### Run with Docker Compose
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/roonaa2/PayLink-Project.git
-   ```
-
-2. Navigate to the project directory:
-
-   ```bash
-   cd PayLink-Project
-   ```
-
-3. Build and start the application and PostgreSQL database:
-
-   ```bash
-   docker compose up --build
-   ```
-
-4. Open the API in your browser:
-
-   - API: http://localhost:8000
-   - Interactive API documentation: http://localhost:8000/docs
-   - Demo web page (register, top up, pay a bill, refunds): http://localhost:8000/app
-
-### Run Tests
-
-To run the automated tests locally:
-
-1. Install Python 3.12.
-2. Install the project dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Run the tests:
-
-   ```bash
-   pytest
-   ```
-
-### Stop the Containers
-
-To stop the application and database:
+### Run the whole system: two commands
 
 ```bash
-docker compose down
+git clone https://github.com/roonaa2/PayLink-Project.git && cd PayLink-Project
+docker compose up --build --wait
 ```
 
-To stop the containers and remove the database volume:
+The second command builds and starts everything and returns when it is healthy, after about 1–2 minutes the first time:
+
+| Service | What it is |
+|---|---|
+| `backend` | the PayLink API on port 8000 |
+| `db` | PostgreSQL 16 |
+| `migrate` | creates the tables, then stops (this is normal) |
+| `mock-billers` | ElectroCo, AquaCo and TopUpNet on port 9000 |
+| `rabbitmq` | the message broker |
+| `worker` | sends SMS and push notifications from RabbitMQ |
+| `reconciliation-worker` | checks the billers' settlement files from RabbitMQ |
+
+### Try it
+
+1. Open the demo page: **http://localhost:8000/app**
+2. Click **Add the 3 demo billers**. The database starts empty, so do this once after each fresh start.
+3. Register a customer, top up the wallet, then pay a bill. The page also shows:
+   - a repeated request (hard case 1);
+   - an AquaCo refusal above 120 EGP (hard case 3);
+   - payments at an agent's shop (40% commission);
+   - refunds and the wallet ledger.
+
+Other addresses:
+
+- API documentation (Swagger, every endpoint): http://localhost:8000/docs
+- Health check: http://localhost:8000/health
+- RabbitMQ: port 5672 (no web page)
+
+Without the web page, billers can be added through the API:
 
 ```bash
-docker compose down -v
+curl -X POST http://localhost:8000/billers -H "Content-Type: application/json" -d '{"code":"ELECTROCO","name":"ElectroCo","category":"electricity","min_amount":"5.00","max_amount":"10000.00","fields":["account"]}'
 ```
 
-**Note:** The PostgreSQL database is started through Docker Compose. Database integration with the backend will be implemented in a later development phase.
+### Stop it
+
+```bash
+docker compose down      # stop, keep the data
+docker compose down -v   # stop and delete the database (the next start is empty)
+```
+
+### Run the tests
+
+With Python 3.12:
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest
+```
+
+Most tests run without a database. To also run the PostgreSQL tests (the real wallet, hard case 4, reconciliation), point them to any PostgreSQL 16 server:
+
+```bash
+PAYLINK_TEST_DATABASE_URL=postgresql+psycopg://postgres:test@localhost:55432/postgres pytest --cov=app
+```
+
+### Load test (NFR-3)
+
+See [docs/reports/load-test.md](docs/reports/load-test.md).

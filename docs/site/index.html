@@ -1717,6 +1717,14 @@
 <blockquote>
 <p><strong>AI vs. me:</strong> I asked for the file to be organised. Claude Code suggested keeping the old numbers rather than sorting everything by date, so that no other member's page breaks.</p>
 </blockquote>
+<h5>2026-12-18 · My pattern critiques, and a README that runs the system</h5>
+<ul>
+<li><strong>Pattern notes:</strong> I rewrote the critiques in <code>docs/patterns/state-payment-life-cycle.md</code> and <code>docs/patterns/command-requery.md</code> as my own review, in first person. Each says what I did not accept from my own prompt (<code>transition_to</code> in State, <code>attempt</code> in Command), what the pattern gives, what it costs, and what it does <strong>not</strong> solve: the money is kept safe by the database transaction and the row lock, not by the pattern. They also mention reconciliation, which now uses the same state moves. <em>Brief Phase 2 item 3.</em></li>
+<li><strong>README:</strong> the system now runs with two commands (<code>git clone … &amp;&amp; cd PayLink-Project</code>, then <code>docker compose up --build --wait</code>). The README lists the seven services, says to open <code>/app</code> and click <strong>Add the 3 demo billers</strong> (the database starts empty), shows a <code>curl</code> alternative, and explains how to run the PostgreSQL tests. The old Phase 1 note "database integration will be implemented later" was removed. <em>Brief Phase 2 item 8.</em></li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> Claude Code drafted both texts from the decisions I made during the project. I must read them and be able to explain every point in the discussion; I can change any sentence that does not sound like me.</p>
+</blockquote>
 </article>
 <article class="contrib" id="arwa-bashier">
 <h3>Arwa Bashier</h3>
@@ -1979,7 +1987,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>572745f</code> on 2026-12-18 15:12 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>355be23</code> on 2026-12-18 15:17 UTC.
     </footer>
   </main>
 </div>

@@ -34,13 +34,20 @@ Tool: Claude Code (Opus 5.5). The instruction was the task-list entry for this s
 
 The answer was a base class `State` that refuses every action, and eight small classes that override only the actions they allow.
 
-## Critique
+## My critique (Asmaa Farouq)
 
-- **Changed from the instruction:** there is no `transition_to(target)`. The caller says what happened (`payment.fail(...)`), and the state decides what comes next. With `transition_to` the caller would still have to know the life cycle.
-- **Good:** refusing is the default. A forgotten method means "not allowed", which is the safe mistake for money.
-- **Good:** all the rules for one state are in one place. `Unknown` has no `refund()`, so "Unknown is never refunded automatically" is visible in the code.
-- **Cost:** `states.py` is about 125 lines, longer than the if/else version. It is worth it only because the life cycle is the most important rule in the module.
-- **Limit:** the state classes do not move money. `PaymentService` does that in the same database transaction, so the state and the money cannot disagree.
+**What I did not accept.** My own instruction asked for `transition_to(target)`. When I looked at the answer, I saw that this would leave the caller choosing the next state, which means the caller still has to know the whole life cycle. I kept the AI's other idea instead: the caller says what happened (`payment.fail(...)`) and the current state decides where to go. Then the rules live in one file only.
+
+**What I like.**
+- The base `State` refuses everything. If someone forgets a method, the result is "not allowed", not a wrong move. For money, that is the safer mistake.
+- Each state shows its own rules. `Unknown` has no `refund()`, so you can see the rule "Unknown is never refunded automatically" in the code instead of searching for it.
+- It paid off later. When I added reconciliation, settling an Unknown payment uses the same `complete()` and `fail()`. I wrote no new state checks, and a wrong move is still impossible.
+
+**What it costs.** `states.py` is longer than the if/else version, and a new teammate has to open two files (`models.py` and `states.py`) to follow one payment. I accept this only because the life cycle is the most important rule in my module. For a small object with two or three states, I would keep a simple if.
+
+**What the pattern does not do.** A state object only says whether a move is allowed. It does not move money or talk to the biller. `PaymentService` changes the state and the wallet in the same database transaction. That is what stops the state and the money from disagreeing, not the pattern.
+
+**How I checked it.** The 56 state/action tests were written before the refactoring, and they passed the same way before and after it.
 
 ## Final code
 

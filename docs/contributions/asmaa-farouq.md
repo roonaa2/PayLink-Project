@@ -408,3 +408,10 @@ The prompt log had grown messy after several merges:
 No entry text was lost; a script checked this. Every other number stayed the same, because the contribution pages refer to them.
 
 > **AI vs. me:** I asked for the file to be organised. Claude Code suggested keeping the old numbers rather than sorting everything by date, so that no other member's page breaks.
+
+### 2026-12-18 · My pattern critiques, and a README that runs the system
+
+- **Pattern notes:** I rewrote the critiques in `docs/patterns/state-payment-life-cycle.md` and `docs/patterns/command-requery.md` as my own review, in first person. Each says what I did not accept from my own prompt (`transition_to` in State, `attempt` in Command), what the pattern gives, what it costs, and what it does **not** solve: the money is kept safe by the database transaction and the row lock, not by the pattern. They also mention reconciliation, which now uses the same state moves. *Brief Phase 2 item 3.*
+- **README:** the system now runs with two commands (`git clone … && cd PayLink-Project`, then `docker compose up --build --wait`). The README lists the seven services, says to open `/app` and click **Add the 3 demo billers** (the database starts empty), shows a `curl` alternative, and explains how to run the PostgreSQL tests. The old Phase 1 note "database integration will be implemented later" was removed. *Brief Phase 2 item 8.*
+
+> **AI vs. me:** Claude Code drafted both texts from the decisions I made during the project. I must read them and be able to explain every point in the discussion; I can change any sentence that does not sound like me.

@@ -42,14 +42,21 @@ Tool: Claude Code (Opus 5.5). The instruction was the task-list entry for this s
 
 The answer was a `PaymentCommand` base class with `execute()`, two commands, and one runner that handles errors and logging for all of them.
 
-## Critique
+## My critique (Asmaa Farouq)
 
-- **Changed from the instruction:** the command has no `attempt` number. The count is stored on the payment (`retry_count`, `next_requery_at`), because a number kept only in memory would be lost in a restart.
-- **Good:** the runner knows nothing about payments, so error handling is written and tested once.
-- **Good:** new background work is one new class and one line in `due_commands()`.
-- **Cost:** with only one kind of work, a plain function would be simpler. The second kind (the lost callback) is what makes the pattern worth it.
-- **Found later:** the pattern does not stop two server processes from building the same command. The load test made this visible, so `requery()` now claims the payment in the database first.
-- **Limit:** there is no undo, which some Command examples have. A payment is never undone; it moves on to Refunded.
+**What I did not accept.** My instruction said `RequeryCommand(payment_ref, attempt)`. I removed `attempt`: if the number of tries lives only in memory, a server restart forgets it and the biller is asked again from the start. The count is stored on the payment instead (`retry_count`, `next_requery_at`), so it survives a restart.
+
+**What I like.**
+- The runner knows nothing about payments. The rules "log it" and "one broken payment must not stop the others" are written and tested once, not in every loop.
+- Adding background work is one small class and one line in `due_commands()`. The second command, for a lost TopUpNet callback, was added exactly like that.
+
+**What it costs.** With only one kind of work, a plain loop is easier to read, and the pattern would be too much. It became worth it with the second command. I would not add a third class only to show the pattern.
+
+**What the pattern did not solve.** The load test ran four server processes, and two of them could build the same command for the same payment and use up its three tries together. The Command pattern does not prevent this. The fix is in the database: `requery()` first claims the payment with a row lock. A pattern organises code; it does not make it safe when several processes run at once.
+
+**What I left out on purpose.** Many Command examples have `undo()`. A payment is never undone, it moves forward (Failed → Refunded), so `undo()` would be wrong here.
+
+**After the three tries.** The command stops asking. Today reconciliation settles the payment from the biller's settlement file. That decision is outside the command, which keeps the command small.
 
 ## Final code
 
