@@ -4,9 +4,11 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.accounts_wallet.models import AuditRecord, Customer, Employee, Wallet
 from app.accounts_wallet.service import WalletService
 from app.database import get_session
 from app.main import app
@@ -79,6 +81,8 @@ def test_block_and_unblock_routes(
 ) -> None:
     user = make_user("CUSTOMER")
     actor = make_user("EMPLOYEE")
+    session.add(Employee(user_id=actor.id, role="SUPPORT"))
+    session.commit()
 
     block_response = client.post(
         f"/users/{user.id}/block",
@@ -90,7 +94,7 @@ def test_block_and_unblock_routes(
 
     unblock_response = client.post(
         f"/users/{user.id}/unblock",
-        json={"actor_id": str(actor.id)},
+        json={"actor_id": str(actor.id), "reason": "Review complete"},
     )
     assert unblock_response.status_code == 200
     assert unblock_response.json()["blocked"] is False
@@ -108,7 +112,7 @@ def test_user_routes_return_404_for_missing_user(
     assert client.post(f"/users/{user_id}/block", json=body).status_code == 404
     assert client.post(
         f"/users/{user_id}/unblock",
-        json={"actor_id": str(actor.id)},
+        json={"actor_id": str(actor.id), "reason": "No such user"},
     ).status_code == 404
 
 
@@ -128,3 +132,63 @@ def test_accounts_wallet_routes_have_documentation_summaries(
     }
     for (path, method), summary in expected_summaries.items():
         assert paths[path][method]["summary"] == summary
+
+
+def test_registration_creates_basic_customer_and_admin_can_upgrade(
+    client: TestClient,
+    session: Session,
+    make_user,
+) -> None:
+    actor = make_user("EMPLOYEE")
+    session.add(Employee(user_id=actor.id, role="ADMIN"))
+    session.commit()
+
+    registration = client.post(
+        "/users/register",
+        json={"name": "New Customer", "phone": "new-customer-001"},
+    )
+    assert registration.status_code == 201
+    account = registration.json()
+    assert account["verification_level"] == "BASIC"
+
+    customer_id = account["user_id"]
+    wallet = session.get(Wallet, account["wallet_id"])
+    customer = session.get(Customer, customer_id)
+    assert wallet is not None
+    assert customer is not None
+    assert customer.verification_level == "BASIC"
+
+    upgrade = client.post(
+        f"/users/{customer_id}/upgrade",
+        json={"actor_id": str(actor.id)},
+    )
+    assert upgrade.status_code == 200
+    assert upgrade.json()["verification_level"] == "VERIFIED"
+    session.expire_all()
+    assert session.get(Customer, customer_id).verification_level == "VERIFIED"
+    assert session.scalar(
+        select(AuditRecord).where(
+            AuditRecord.target_ref == customer_id,
+            AuditRecord.action == "CUSTOMER_VERIFIED",
+        )
+    ) is not None
+
+
+def test_block_and_unblock_routes_reject_non_support_actor(
+    client: TestClient,
+    make_user,
+) -> None:
+    target = make_user("CUSTOMER")
+    actor = make_user("CUSTOMER")
+
+    response = client.post(
+        f"/users/{target.id}/block",
+        json={"reason": "Support review", "actor_id": str(actor.id)},
+    )
+    unblock_response = client.post(
+        f"/users/{target.id}/unblock",
+        json={"actor_id": str(actor.id), "reason": "Unauthorized"},
+    )
+
+    assert response.status_code == 403
+    assert unblock_response.status_code == 403

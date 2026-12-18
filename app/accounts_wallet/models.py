@@ -32,7 +32,10 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         UniqueConstraint("id", "user_type", name="uq_users_id_user_type"),
-        CheckConstraint("user_type IN ('CUSTOMER','AGENT','EMPLOYEE')", name="ck_users_user_type"),
+        CheckConstraint(
+            "user_type IN ('CUSTOMER','AGENT','EMPLOYEE','COMPANY')",
+            name="ck_users_user_type",
+        ),
         CheckConstraint("status IN ('ACTIVE','BLOCKED')", name="ck_users_status"),
     )
 
@@ -112,7 +115,7 @@ class LedgerEntry(Base):
     wallet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("wallets.id"))
     # TODO: add ForeignKey("payments.id") in a later migration, once the Payment module's
     # payments table exists. Kept as a plain column for now so your migration can run first.
-    payment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    payment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     entry_type: Mapped[str] = mapped_column(String(15))
     available_delta: Mapped[Decimal] = mapped_column(Money)
     held_delta: Mapped[Decimal] = mapped_column(Money)

@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -11,10 +12,12 @@ from app.accounts_wallet.exceptions import (
     InsufficientFunds,
     InvalidOperation,
     LimitExceeded,
+    PermissionDenied,
 )
 from app.accounts_wallet.models import (
     AuditRecord,
     Customer,
+    Employee,
     LedgerEntry,
     LimitPolicy,
     User,
@@ -22,12 +25,32 @@ from app.accounts_wallet.models import (
 )
 
 _CREDIT_ENTRY_TYPES = frozenset({"TOPUP", "COMMISSION", "REFUND"})
+COMPANY_FEE_USER_PHONE = "PAYLINK-FEE-INCOME"
+VELOCITY_PAYMENT_THRESHOLD = int(
+    os.getenv("PAYLINK_VELOCITY_PAYMENT_THRESHOLD", "5")
+)
+VELOCITY_WINDOW_SECONDS = int(os.getenv("PAYLINK_VELOCITY_WINDOW_SECONDS", "60"))
+VELOCITY_BLOCK_SECONDS = int(os.getenv("PAYLINK_VELOCITY_BLOCK_SECONDS", "600"))
 
 
 @dataclass(frozen=True)
 class WalletBalance:
     available: Decimal
     held: Decimal
+
+
+def get_company_wallet_id(session: Session) -> UUID:
+    wallet_id = session.scalar(
+        select(Wallet.id)
+        .join(User, Wallet.user_id == User.id)
+        .where(
+            User.phone == COMPANY_FEE_USER_PHONE,
+            User.user_type == "COMPANY",
+        )
+    )
+    if wallet_id is None:
+        raise InvalidOperation("Company fee wallet has not been seeded")
+    return wallet_id
 
 
 class WalletService:
@@ -48,6 +71,28 @@ class WalletService:
         available, held = self.session.execute(statement).one()
         return WalletBalance(available=available, held=held)
 
+    def get_balances(self, wallet_id: UUID) -> WalletBalance:
+        return self.get_balance(wallet_id)
+
+    def check_limits(self, wallet_id: UUID, amount: Decimal) -> None:
+        if not isinstance(amount, Decimal):
+            raise TypeError("amount must be a Decimal")
+        if not amount.is_finite() or amount <= 0:
+            raise ValueError("amount must be greater than zero")
+
+        wallet = self.session.get(Wallet, wallet_id)
+        if wallet is None:
+            raise InvalidOperation("Wallet does not exist")
+        policy = self._limit_policy_for_user(wallet.user_id)
+        if policy is None:
+            return
+        if amount < policy.min_single_payment:
+            raise LimitExceeded("minimum single-payment limit exceeded")
+        if amount > policy.max_single_payment:
+            raise LimitExceeded("maximum single-payment limit exceeded")
+        if self._daily_holds(wallet_id) + amount > policy.daily_limit:
+            raise LimitExceeded("daily limit exceeded")
+
     def credit(
         self,
         wallet_id: UUID,
@@ -63,7 +108,17 @@ class WalletService:
         if entry_type not in _CREDIT_ENTRY_TYPES:
             raise ValueError("entry_type must be TOPUP, COMMISSION, or REFUND")
 
-        entry = LedgerEntry(
+        if payment_id is not None:
+            self._lock_wallet(wallet_id)
+            existing_entry = self._find_payment_entry(
+                payment_id,
+                entry_type,
+                wallet_id=wallet_id,
+            )
+            if existing_entry is not None:
+                return existing_entry
+
+        return self._append_entry(
             wallet_id=wallet_id,
             payment_id=payment_id,
             entry_type=entry_type,
@@ -71,9 +126,6 @@ class WalletService:
             held_delta=Decimal("0.00"),
             description=description,
         )
-        self.session.add(entry)
-        self.session.flush()
-        return entry
 
     def history(self, wallet_id: UUID) -> list[LedgerEntry]:
         statement = (
@@ -96,9 +148,6 @@ class WalletService:
 
         wallet = self._lock_wallet(wallet_id)
         user = self._lock_user(wallet.user_id)
-        if self._is_user_blocked(user):
-            raise AccountBlocked("User is blocked")
-
         existing_hold = self._find_payment_entry(
             payment_id,
             "HOLD",
@@ -107,20 +156,33 @@ class WalletService:
         if existing_hold is not None:
             return existing_hold
 
+        if self._is_user_blocked(user):
+            raise AccountBlocked("User is blocked")
+
         if self._find_payment_entry(payment_id, "RELEASE", wallet_id) is not None:
             raise InvalidOperation("Cannot create a hold after it has been released")
         if self._find_payment_entry(payment_id, "CAPTURE", wallet_id) is not None:
             raise InvalidOperation("Cannot create a hold after it has been captured")
 
-        policy = self._limit_policy_for_user(user.id)
-        if policy is not None:
-            if amount < policy.min_single_payment:
-                raise LimitExceeded("minimum single-payment limit exceeded")
-            if amount > policy.max_single_payment:
-                raise LimitExceeded("maximum single-payment limit exceeded")
-            daily_total = self._daily_holds(wallet_id)
-            if daily_total + amount > policy.daily_limit:
-                raise LimitExceeded("daily limit exceeded")
+        if self._recent_hold_count(wallet_id) >= VELOCITY_PAYMENT_THRESHOLD:
+            now = datetime.now(UTC)
+            blocked_until = now + timedelta(seconds=VELOCITY_BLOCK_SECONDS)
+            user.status = "BLOCKED"
+            user.blocked_until = blocked_until
+            self.session.add(
+                AuditRecord(
+                    actor_id=user.id,
+                    action="USER_BLOCKED",
+                    target_ref=str(user.id),
+                    reason="Velocity limit exceeded",
+                    old_value="ACTIVE",
+                    new_value=f"BLOCKED until {blocked_until.isoformat()}",
+                )
+            )
+            self.session.flush()
+            raise AccountBlocked("Velocity limit exceeded")
+
+        self.check_limits(wallet_id, amount)
 
         if self.get_balance(wallet_id).available < amount:
             raise InsufficientFunds("Available balance is insufficient")
@@ -133,6 +195,14 @@ class WalletService:
             held_delta=amount,
             description=f"Funds held for payment {payment_id}",
         )
+
+    def hold(
+        self,
+        wallet_id: UUID,
+        amount: Decimal,
+        payment_id: UUID,
+    ) -> LedgerEntry:
+        return self.hold_funds(wallet_id, amount, payment_id)
 
     def release_hold(self, payment_id: UUID) -> LedgerEntry:
         hold = self._lock_payment_hold(payment_id)
@@ -159,6 +229,9 @@ class WalletService:
             description=f"Funds released for payment {payment_id}",
         )
 
+    def release(self, payment_id: UUID) -> LedgerEntry:
+        return self.release_hold(payment_id)
+
     def capture_hold(self, payment_id: UUID) -> LedgerEntry:
         hold = self._lock_payment_hold(payment_id)
         existing_capture = self._find_payment_entry(
@@ -184,6 +257,36 @@ class WalletService:
             description=f"Funds captured for payment {payment_id}",
         )
 
+    def capture(self, payment_id: UUID) -> LedgerEntry:
+        return self.capture_hold(payment_id)
+
+    def refund(self, payment_id: UUID) -> LedgerEntry:
+        hold = self._lock_payment_hold(payment_id)
+        existing_refund = self._find_payment_entry(
+            payment_id,
+            "REFUND",
+            wallet_id=hold.wallet_id,
+        )
+        if existing_refund is not None:
+            return existing_refund
+
+        capture = self._find_payment_entry(
+            payment_id,
+            "CAPTURE",
+            wallet_id=hold.wallet_id,
+        )
+        if capture is None:
+            raise InvalidOperation("Cannot refund a payment without a captured hold")
+
+        return self._append_entry(
+            wallet_id=hold.wallet_id,
+            payment_id=payment_id,
+            entry_type="REFUND",
+            available_delta=-capture.held_delta,
+            held_delta=Decimal("0.00"),
+            description=f"Refund for payment {payment_id}",
+        )
+
     def block(
         self,
         user_id: UUID,
@@ -191,6 +294,7 @@ class WalletService:
         actor_id: UUID,
         until: datetime | None = None,
     ) -> None:
+        self._require_blocking_actor(actor_id)
         user = self._lock_user(user_id)
         old_status = user.status
         user.status = "BLOCKED"
@@ -207,7 +311,8 @@ class WalletService:
         )
         self.session.flush()
 
-    def unblock(self, user_id: UUID, actor_id: UUID) -> None:
+    def unblock(self, user_id: UUID, actor_id: UUID, reason: str) -> None:
+        self._require_blocking_actor(actor_id)
         user = self._lock_user(user_id)
         old_status = user.status
         user.status = "ACTIVE"
@@ -217,12 +322,24 @@ class WalletService:
                 actor_id=actor_id,
                 action="USER_UNBLOCKED",
                 target_ref=str(user_id),
-                reason="User unblocked",
+                reason=reason,
                 old_value=old_status,
                 new_value="ACTIVE",
             )
         )
         self.session.flush()
+
+    def _require_blocking_actor(self, actor_id: UUID) -> None:
+        actor = self.session.scalar(
+            select(Employee).where(
+                Employee.user_id == actor_id,
+                Employee.role.in_(("SUPPORT", "ADMIN")),
+            )
+        )
+        if actor is None:
+            raise PermissionDenied(
+                "Actor must be an employee with SUPPORT or ADMIN role"
+            )
 
     def is_blocked(self, user_id: UUID) -> bool:
         user = self.session.scalar(
@@ -264,8 +381,28 @@ class WalletService:
         if user.blocked_until is None:
             return True
         if user.blocked_until <= datetime.now(UTC):
+            old_blocked_until = user.blocked_until
+            system_actor_id = self.session.scalar(
+                select(User.id).where(
+                    User.phone == COMPANY_FEE_USER_PHONE,
+                    User.user_type == "COMPANY",
+                )
+            )
+            if system_actor_id is None:
+                raise InvalidOperation("Company system account has not been seeded")
+
             user.status = "ACTIVE"
             user.blocked_until = None
+            self.session.add(
+                AuditRecord(
+                    actor_id=system_actor_id,
+                    action="USER_AUTO_UNBLOCKED",
+                    target_ref=str(user.id),
+                    reason="Temporary block expired",
+                    old_value=f"BLOCKED until {old_blocked_until.isoformat()}",
+                    new_value="ACTIVE",
+                )
+            )
             self.session.flush()
             return False
         return True
@@ -299,6 +436,21 @@ class WalletService:
             LedgerEntry.entry_type.in_(("HOLD", "RELEASE")),
             LedgerEntry.created_at >= start,
             LedgerEntry.created_at < end,
+        )
+        return self.session.scalar(statement)
+
+    def _recent_hold_count(self, wallet_id: UUID) -> int:
+        window_start = datetime.now(UTC) - timedelta(
+            seconds=VELOCITY_WINDOW_SECONDS
+        )
+        statement = (
+            select(func.count())
+            .select_from(LedgerEntry)
+            .where(
+                LedgerEntry.wallet_id == wallet_id,
+                LedgerEntry.entry_type == "HOLD",
+                LedgerEntry.created_at >= window_start,
+            )
         )
         return self.session.scalar(statement)
 
@@ -340,6 +492,10 @@ class WalletService:
         held_delta: Decimal,
         description: str,
     ) -> LedgerEntry:
+        wallet = self.session.get(Wallet, wallet_id)
+        if wallet is None:
+            raise InvalidOperation("Wallet does not exist")
+
         entry = LedgerEntry(
             wallet_id=wallet_id,
             payment_id=payment_id,
@@ -349,5 +505,19 @@ class WalletService:
             description=description,
         )
         self.session.add(entry)
+        self.session.flush()
+        self.session.add(
+            AuditRecord(
+                actor_id=wallet.user_id,
+                action=f"LEDGER_{entry_type}",
+                target_ref=str(entry.id),
+                reason=description,
+                old_value=None,
+                new_value=(
+                    f"available_delta={available_delta}; "
+                    f"held_delta={held_delta}"
+                ),
+            )
+        )
         self.session.flush()
         return entry

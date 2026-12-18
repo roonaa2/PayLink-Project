@@ -43,9 +43,30 @@ class BlockUserRequest(BaseModel):
 
 class UnblockUserRequest(BaseModel):
     actor_id: UUID
+    reason: str = Field(min_length=1, max_length=255)
 
 
 class BlockStatusResponse(BaseModel):
     user_id: UUID
     blocked: bool
     blocked_until: datetime | None = None
+
+
+class CustomerRegistrationRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(min_length=1, max_length=20)
+
+
+class CustomerAccountResponse(BaseModel):
+    user_id: UUID
+    wallet_id: UUID
+    verification_level: str
+
+
+class CustomerUpgradeRequest(BaseModel):
+    actor_id: UUID
+
+
+class CustomerUpgradeResponse(BaseModel):
+    user_id: UUID
+    verification_level: str

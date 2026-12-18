@@ -98,7 +98,12 @@ def test_stress_concurrent_holds_never_make_balance_negative(
     test_engine,
     make_user,
     make_wallet,
+    monkeypatch,
 ) -> None:
+    monkeypatch.setattr(
+        "app.accounts_wallet.service.VELOCITY_PAYMENT_THRESHOLD",
+        100,
+    )
     wallet = _fund_wallet(
         session,
         make_user,

@@ -7,7 +7,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.accounts_wallet.exceptions import AccountBlocked, LimitExceeded
-from app.accounts_wallet.models import Customer, LedgerEntry, LimitPolicy, User, Wallet
+from app.accounts_wallet.models import (
+    Customer,
+    Employee,
+    LedgerEntry,
+    LimitPolicy,
+    User,
+    Wallet,
+)
 from app.accounts_wallet.service import WalletService
 
 
@@ -53,6 +60,13 @@ def _hold_count(session: Session, wallet_id: UUID) -> int:
             LedgerEntry.entry_type == "HOLD",
         )
     )
+
+
+def _make_support_actor(session: Session, make_user) -> User:
+    actor = make_user("EMPLOYEE")
+    session.add(Employee(user_id=actor.id, role="SUPPORT"))
+    session.commit()
+    return actor
 
 
 def test_amount_below_minimum_raises_limit_exceeded(
@@ -185,7 +199,7 @@ def test_indefinitely_blocked_user_cannot_hold_funds(
         "BASIC",
         Decimal("1000.00"),
     )
-    actor = make_user("EMPLOYEE")
+    actor = _make_support_actor(session, make_user)
     service.block(user.id, "Support review", actor.id)
     session.commit()
     before = _hold_count(session, wallet.id)
@@ -210,7 +224,16 @@ def test_expired_velocity_block_allows_holds_again(
         "BASIC",
         Decimal("1000.00"),
     )
-    actor = make_user("EMPLOYEE")
+    session.add(
+        User(
+            name="PayLink Fee Income",
+            phone="PAYLINK-FEE-INCOME",
+            user_type="COMPANY",
+            status="ACTIVE",
+        )
+    )
+    session.commit()
+    actor = _make_support_actor(session, make_user)
     service.block(
         user.id,
         "Velocity limit",
@@ -240,12 +263,12 @@ def test_unblock_reactivates_user(
         "BASIC",
         Decimal("1000.00"),
     )
-    actor = make_user("EMPLOYEE")
+    actor = _make_support_actor(session, make_user)
     service.block(user.id, "Support review", actor.id)
     session.commit()
     assert service.is_blocked(user.id)
 
-    service.unblock(user.id, actor.id)
+    service.unblock(user.id, actor.id, "Review complete")
     session.commit()
 
     assert not service.is_blocked(user.id)

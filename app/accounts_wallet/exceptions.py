@@ -14,3 +14,7 @@ class LimitExceeded(Exception):
 
 class AccountBlocked(Exception):
     pass
+
+
+class PermissionDenied(Exception):
+    pass
