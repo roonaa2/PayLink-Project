@@ -49,3 +49,10 @@ def quote_fee(config: dict, biller: str, category: str, amount: Decimal, day: da
 
 def commission(config: dict, fee: Decimal) -> Decimal:
     return money(fee * Decimal(config["commission_rate"]))
+def pay_commission(wallet, config: dict, agent_id, fee: Decimal, payment_id) -> Decimal:
+    """Credit the agent's commission through the wallet. No agent or no fee: nothing."""
+    amount = commission(config, fee)
+    if agent_id is None or amount == 0:
+        return Decimal("0.00")
+    wallet.credit_commission(agent_id, amount, payment_id)
+    return amount
