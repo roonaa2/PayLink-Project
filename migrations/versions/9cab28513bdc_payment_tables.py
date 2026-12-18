@@ -1,7 +1,7 @@
 """payment tables
 
 Revision ID: 9cab28513bdc
-Revises: 8c2f6d14a903
+Revises: 8c2f6d14a903, 3e0bd3c130fa
 Create Date: 2026-12-17 21:37:33.216724
 
 """
@@ -13,7 +13,8 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '9cab28513bdc'
-down_revision: Union[str, Sequence[str], None] = '8c2f6d14a903'
+# After both Accounts (8c2f6d14a903) and Notifications (3e0bd3c130fa), so there is one head.
+down_revision: Union[str, Sequence[str], None] = ('8c2f6d14a903', '3e0bd3c130fa')
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

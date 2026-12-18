@@ -1,4 +1,5 @@
 """Payment notifications (Observer pattern)."""
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -16,18 +17,27 @@ class PaymentEvent:
 class ChannelObserver:
     """Sends one kind of message (SMS or push) when a payment event happens."""
 
-    def __init__(self, name: str, send: Callable[[str, str], None]):
+    def __init__(
+        self,
+        name: str,
+        send: Callable[[str, str], None],
+        delay: float = 0.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
         self.name = name
         self.send = send
+        self.delay = delay  # first wait between retries, doubled each time
+        self.sleep = sleep
 
     def notify(self, event: PaymentEvent) -> str:
         message = f"Payment {event.payment_id} of {event.amount} EGP: {event.status}"
-        for _ in range(1 + MAX_RETRIES):
+        for attempt in range(1 + MAX_RETRIES):
             try:
                 self.send(event.phone, message)
                 return "sent"
             except ConnectionError:
-                continue
+                if attempt < MAX_RETRIES and self.delay:
+                    self.sleep(self.delay * 2**attempt)
         return "undelivered"
 
 

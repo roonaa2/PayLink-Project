@@ -10,7 +10,7 @@ TODAY = date(2026, 12, 16)
 
 @pytest.fixture
 def config():
-    return load_config("app/fees/fees_config.json")
+    return load_config("app/fees/config.json")
 
 
 @pytest.mark.parametrize("category, amount, expected", [

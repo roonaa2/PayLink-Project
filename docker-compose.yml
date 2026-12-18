@@ -81,9 +81,15 @@ services:
     command: python -m app.notifications.worker
     environment:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      DATABASE_URL: postgresql+psycopg://paylink_user:paylink_password@db:5432/paylink_db
     depends_on:
-      - rabbitmq
-    restart: on-failure
+      rabbitmq:
+        condition: service_started
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    
 
 volumes:
   postgres_data:
