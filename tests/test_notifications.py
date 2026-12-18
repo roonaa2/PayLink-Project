@@ -40,3 +40,11 @@ def test_provider_down_is_marked_undelivered():
     sms, push = FakeProvider(failures=99), FakeProvider()
     assert publish(sms=sms, push=push) == {"sms": "undelivered", "push": "sent"}
     assert sms.attempts == 4
+
+
+def test_retries_wait_longer_each_time():
+    waits = []
+    provider = FakeProvider(failures=99)
+    observer = ChannelObserver("sms", provider.send, delay=1.0, sleep=waits.append)
+    assert observer.notify(EVENT) == "undelivered"
+    assert waits == [1.0, 2.0, 4.0]

@@ -19,6 +19,7 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 from app.biller_catalog import models  # noqa: F401
+from app.notifications import models as notification_models  # noqa: F401
 from app.database import DATABASE_URL, Base
 
 config.set_main_option("sqlalchemy.url", DATABASE_URL)

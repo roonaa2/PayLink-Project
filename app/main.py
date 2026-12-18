@@ -7,6 +7,8 @@ from app.biller_catalog.router import router as catalog_router
 from app.biller_integration.callbacks import CallbackStore, create_callback_router
 from app.biller_integration.factory import build_biller_factory
 from app.fees.router import router as fees_router
+from app.notifications.router import router as notifications_router
+from app.reconciliation.router import router as reconciliation_router
 
 
 @asynccontextmanager
@@ -22,6 +24,8 @@ callback_store = CallbackStore(os.getenv("CALLBACK_DB_PATH", "data/biller_callba
 app.include_router(fees_router)
 app.include_router(catalog_router)
 app.include_router(create_callback_router(callback_store))
+app.include_router(reconciliation_router)
+app.include_router(notifications_router)
 
 
 @app.get("/")

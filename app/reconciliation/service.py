@@ -16,3 +16,21 @@ def reconcile(ours: dict[str, Decimal], settlement_csv: str) -> dict:
             if ours[ref] != theirs[ref]
         ],
     }
+
+
+def daily_totals(payments: list[dict]) -> dict:
+    """Count, amount and fees per day, for completed payments only (FR-28)."""
+    days: dict[str, dict] = {}
+    for payment in payments:
+        if payment["status"] != "completed":
+            continue
+        day = days.setdefault(
+            payment["date"], {"count": 0, "amount": Decimal("0.00"), "fees": Decimal("0.00")}
+        )
+        day["count"] += 1
+        day["amount"] += payment["amount"]
+        day["fees"] += payment["fee"]
+    return {
+        date: {"count": d["count"], "amount": str(d["amount"]), "fees": str(d["fees"])}
+        for date, d in sorted(days.items())
+    }
