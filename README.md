@@ -73,6 +73,7 @@ Make sure you have the following installed:
 
    - API: http://localhost:8000
    - Interactive API documentation: http://localhost:8000/docs
+   - Demo web page (register, top up, pay a bill, refunds): http://localhost:8000/app
 
 ### Run Tests
 

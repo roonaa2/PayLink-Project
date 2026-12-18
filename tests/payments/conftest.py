@@ -1,4 +1,7 @@
-"""Fakes for the other modules, so these tests check only Payment Processing."""
+"""Fakes for the other modules, so these tests check only Payment Processing.
+
+RealWalletPayLink is the exception: it uses the real wallet, for test_real_wallet.py.
+"""
 import asyncio
 import os
 import uuid
@@ -6,14 +9,17 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.accounts_wallet.models import LedgerEntry, User, Wallet
+from app.accounts_wallet.service import WalletService
 from app.biller_integration.base import BillerAdapter
 from app.biller_integration.factory import BillerFactory
 from app.biller_integration.models import InquiryResult, PaymentResult, PaymentStatus
 from app.payments.config import PaymentSettings
+from app.payments.integrations import DatabaseAccounts, LedgerWallet
 from app.payments.models import Payment, RefundRequest, StateChange, utc_now
 from app.payments.ports import BillerInfo, InsufficientFunds, Modules
 from app.payments.refunds import RefundService
@@ -161,3 +167,61 @@ def sessions():
 @pytest.fixture
 def paylink(sessions):
     return PayLink(sessions)
+
+
+class RealWalletPayLink:
+    """The service with Arwa's real wallet (PostgreSQL); biller, catalog and fees stay fake."""
+
+    def __init__(self, engine, session):
+        self.db = session
+        self.biller = FakeBiller()
+        self.events = []
+        sessions = sessionmaker(engine, expire_on_commit=False)
+
+        def connect(db):
+            return Modules(LedgerWallet(db), DatabaseAccounts(db), FakeCatalog(), FakeFees())
+
+        self.service = PaymentService(
+            sessions=sessions,
+            connect=connect,
+            billers=BillerFactory({"ELECTROCO": self.biller}),
+            notify=self.events.append,
+            settings=PaymentSettings(biller_timeout_seconds=0.10),
+        )
+        self.refunds = RefundService(sessions, connect, self.events.append)
+
+    def customer(self, balance="1000.00", phone=None) -> User:
+        user = User(name="Test customer", phone=phone or uuid.uuid4().hex[:12], user_type="CUSTOMER")
+        self.db.add(user)
+        self.db.flush()
+        wallet = Wallet(user_id=user.id)
+        self.db.add(wallet)
+        self.db.flush()
+        WalletService(self.db).credit(wallet.id, Decimal(balance), "TOPUP", "test top-up")
+        self.db.commit()
+        return user
+
+    def request(self, user, amount="350.00") -> PaymentRequest:
+        return PaymentRequest(
+            customer_id=user.id,
+            biller_code="ELECTROCO",
+            account_ref="METER-1",
+            amount=Decimal(amount),
+            idempotency_key=uuid.uuid4().hex,
+        )
+
+    def balance(self, user):
+        self.db.expire_all()
+        wallet_id = self.db.scalar(select(Wallet.id).where(Wallet.user_id == user.id))
+        return WalletService(self.db).get_balance(wallet_id)
+
+    def ledger(self, payment):
+        self.db.expire_all()
+        query = select(LedgerEntry.entry_type).where(LedgerEntry.payment_id == payment.id)
+        return sorted(self.db.scalars(query))
+
+
+@pytest.fixture
+def real(test_engine, session):
+    """Uses the shared PostgreSQL fixtures from tests/conftest.py, which clean every table."""
+    return RealWalletPayLink(test_engine, session)

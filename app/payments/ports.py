@@ -12,8 +12,15 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 
-class InsufficientFunds(Exception):
+class HoldRefused(Exception):
+    """The wallet will not hold this money. The message is the reason we show the customer."""
+
+
+class InsufficientFunds(HoldRefused):
     """The wallet's available balance does not cover the hold."""
+
+    def __init__(self, reason: str = "Insufficient funds"):
+        super().__init__(reason)
 
 
 @dataclass(frozen=True)
@@ -28,7 +35,7 @@ class Wallet(Protocol):
     """Owner: Accounts and Wallet. Calls are keyed by payment, so a repeat has no effect."""
 
     def hold_funds(self, customer_id: uuid.UUID, amount: Decimal, payment_id: uuid.UUID) -> None:
-        """Move money from available to held, or raise InsufficientFunds."""
+        """Move money from available to held, or raise HoldRefused with the reason."""
 
     def capture_hold(self, payment_id: uuid.UUID) -> None:
         """The biller was paid: the held money leaves the wallet."""

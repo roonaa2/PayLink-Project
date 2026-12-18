@@ -18,6 +18,7 @@ from app.payments.errors import PaymentError
 from app.payments.integrations import payments_running
 from app.payments.router import payment_error_handler
 from app.payments.router import router as payments_router
+from app.ui import router as ui_router
 
 
 @asynccontextmanager
@@ -38,6 +39,7 @@ app.include_router(fees_router)
 app.include_router(catalog_router)
 app.include_router(create_callback_router(callback_store))
 app.include_router(payments_router)
+app.include_router(ui_router)
 app.add_exception_handler(PaymentError, payment_error_handler)
 
 

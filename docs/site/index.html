@@ -1206,7 +1206,7 @@
 </tr>
 <tr>
 <td><code>stand_ins.py</code></td>
-<td>A pretend wallet, until the real one is on <code>main</code></td>
+<td>A pretend wallet, until the real one was on <code>main</code> (removed on 18 December)</td>
 </tr>
 </tbody>
 </table></div>
@@ -1314,7 +1314,7 @@
 <p>The target of 100 payments per second was <strong>not reached</strong> on one laptop: 38 with one server process and 62 with four, with no lost or double payments. The limit is processor time, and the laptop was also running the load generator, the database and the billers. Full numbers and next steps: <code>docs/reports/load-test.md</code>.</p>
 <h6>Not finished</h6>
 <ul>
-<li>The wallet, limits and phone numbers are stand-ins until the Accounts module is on <code>main</code>.</li>
+<li>~~The wallet, limits and phone numbers are stand-ins until the Accounts module is on <code>main</code>.~~ Done on 18 December, see below.</li>
 <li>The endpoints have no login or role check yet, so anyone can decide a refund.</li>
 <li>The agent's commission is not credited yet.</li>
 </ul>
@@ -1329,6 +1329,218 @@
 </ul>
 <blockquote>
 <p><strong>AI vs. me:</strong> I noticed the site bug and asked for the merge. Claude found the two migration ends, resolved the conflicts and fixed the builder.</p>
+</blockquote>
+<h5>2026-12-18 · Payments now use the real wallet</h5>
+<p>My payments used a pretend wallet kept in memory. Arwa's Accounts and Wallet module is now on <code>main</code>, so I connected it. A payment now really takes money from the customer's ledger, and her limits, blocking and velocity rule really apply.</p>
+<div class="mermaid-box"><pre class="mermaid">flowchart LR
+    S[PaymentService] --&gt;|customer id| W[LedgerWallet&lt;br&gt;my adapter]
+    W --&gt;|wallet id| A[Arwa's WalletService]
+    A --&gt;|InsufficientFunds,&lt;br&gt;LimitExceeded,&lt;br&gt;AccountBlocked| W
+    W --&gt;|HoldRefused + reason| S
+    S --&gt;|REJECTED with the reason| P[(payments)]
+</pre></div>
+<h6>What changed</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app/payments/integrations.py</code></td>
+<td>New <code>LedgerWallet</code> and <code>DatabaseAccounts</code> classes, and <code>connect_modules</code>, which the app now uses</td>
+</tr>
+<tr>
+<td><code>app/payments/ports.py</code></td>
+<td>New <code>HoldRefused(reason)</code>. <code>InsufficientFunds</code> is now one kind of it</td>
+</tr>
+<tr>
+<td><code>app/payments/service.py</code></td>
+<td>Rejects a payment with the wallet's own reason, not always "Insufficient funds"</td>
+</tr>
+<tr>
+<td><code>app/payments/stand_ins.py</code></td>
+<td>Deleted</td>
+</tr>
+<tr>
+<td><code>tests/payments/test_real_wallet.py</code>, <code>conftest.py</code></td>
+<td>9 new tests that use the real ledger in PostgreSQL</td>
+</tr>
+<tr>
+<td><code>load_tests/pay_bills.py</code>, <code>docs/reports/load-test.md</code></td>
+<td>Each test customer registers and tops up first</td>
+</tr>
+</tbody>
+</table></div>
+<h6>Why it is built this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A small adapter, not changes to Arwa's code</strong></td>
+<td>Her service uses wallet ids and her own errors; mine uses customer ids. The adapter translates, so neither module had to change. This is what <code>ports.py</code> was for: only <code>integrations.py</code> changed in the module</td>
+<td>Maintainability, FR-12</td>
+</tr>
+<tr>
+<td><strong>The wallet gives the reason</strong></td>
+<td>Her <code>hold_funds</code> already checks blocking, velocity, limits and money, under a lock on the wallet row. Asking again before the hold would repeat the same queries without the lock, so <code>DatabaseAccounts.refusal_reason</code> now returns nothing</td>
+<td>FR-5, FR-6, FR-7</td>
+</tr>
+<tr>
+<td><strong>The hold and the payment share one transaction</strong></td>
+<td>The adapter never commits. If the hold fails, the payment is saved as REJECTED in the same commit, so a velocity block made by her code is saved with it</td>
+<td>FR-7</td>
+</tr>
+<tr>
+<td><strong>A refund credits the bill amount, not the fee</strong></td>
+<td>Her <code>refund()</code> gives back amount + fee. I kept my earlier decision (FR-27, "the amount is credited") and used her <code>credit(..., "REFUND", payment_id)</code>. Because it has the payment id, a second click credits nothing</td>
+<td>FR-27</td>
+</tr>
+<tr>
+<td><strong>The load test registers real customers</strong></td>
+<td>The real wallet refuses unknown customers. Each test customer pays once a second, which breaks the velocity rule, so the test server runs with a higher limit (an environment variable, not a code change)</td>
+<td>NFR-3</td>
+</tr>
+</tbody>
+</table></div>
+<h6>How it was tested</h6>
+<ul>
+<li><strong>9 new tests on PostgreSQL with the real ledger:</strong> paid (HOLD then CAPTURE), refused by AquaCo-style biller (HOLD then RELEASE, hard case 3), not enough money, no wallet, blocked customer, daily limit, the 6th payment in a minute (rejected and the block is kept), <strong>hard case 4</strong> (two payments at once, money for one: one COMPLETED, one REJECTED, never negative), and refund (350 back, not 352.50).</li>
+<li><strong>The whole suite:</strong> 196 passed on PostgreSQL. Ruff passed.</li>
+<li><strong>The real app:</strong> a fresh database migrated from zero, then register, top up 1,000, pay 350 (balance 647.50), AquaCo refusal (balance unchanged), 900 rejected for money, a stranger rejected for no wallet, refund approved (balance 997.50). The ledger rows matched.</li>
+<li><strong>The load-test script</strong> ran for 15 seconds with 10 customers: 140 payments, all COMPLETED. The full 100-per-second test must be measured again, because the real wallet adds database work.</li>
+</ul>
+<h6>Still open</h6>
+<ul>
+<li><strong>For Arwa:</strong> her ledger has a TODO to add a foreign key from <code>ledger_entries.payment_id</code> to <code>payments.id</code>. The table now exists.</li>
+<li><strong>For the team:</strong> PayLink's fee is taken from the customer, but it is not yet credited to the company fee wallet, and the agent's 40% commission is not credited either.</li>
+<li><strong>Refund amount:</strong> Arwa's <code>refund()</code> and my refund disagree about the fee. We should agree on one rule.</li>
+</ul>
+<blockquote>
+<p><strong>AI vs. me:</strong> I said yes to connecting the real wallet. Claude Code read Arwa's interface, wrote the tests first, then the adapter, and ran everything on a temporary PostgreSQL. Its first adapter found a velocity block by searching for a word in Arwa's error message; that was fragile, so it now passes her reason on (prompt log, entry 18). Keeping the refund as "amount only" follows the decision I made on 17 December.</p>
+</blockquote>
+<h5>2026-12-18 · First full run with Docker Compose</h5>
+<p>I ran <code>docker compose up --build</code> for the first time. All six containers started, but every request failed with "relation does not exist": <strong>no tables had been created.</strong> There were two reasons:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Fix</th>
+<th>File</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The image copied <code>migrations/</code> but not <code>alembic/</code>, where Arwa's migrations are</td>
+<td>Copy <code>alembic/</code> too</td>
+<td><code>Dockerfile</code></td>
+</tr>
+<tr>
+<td><code>path_separator = os</code> splits the folder list on <code>;</code> on Windows but on <code>:</code> on Linux, so inside the container Alembic saw one folder that does not exist and found no migrations at all</td>
+<td><code>path_separator = ;</code>, the same on every system</td>
+<td><code>alembic.ini</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>After the fix, all 7 migrations ran, and inside Docker: register, top up 1,000, pay ElectroCo 350 (COMPLETED, balance 647.50), AquaCo 500 (refused, REFUNDED, balance unchanged), and the SMS worker received both events through RabbitMQ, including the refusal reason.</p>
+<p>Why this matters: it worked on our Windows laptops and failed only on Linux, which is what Docker and the CI pipeline use. Running the full stack is the only way to find this kind of mistake.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked Claude to run Docker Compose. Claude found both causes from the logs and made the two one-line fixes. The <code>Dockerfile</code> and <code>alembic.ini</code> belong to Yara's and Arwa's work, so I will tell them.</p>
+</blockquote>
+<h5>2026-12-18 · A simple demo web page</h5>
+<p>The brief says: "UI: a simple web page or a command-line client is enough. Marks are for the backend." Nobody had made one, so I added a single page at <strong>http://localhost:8000/app</strong>.</p>
+<h6>What it shows</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Part of the page</th>
+<th>Endpoints it calls</th>
+<th>Module</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Billers, and a button to add the three mock billers</td>
+<td><code>GET /billers</code>, <code>POST /billers</code></td>
+<td>Catalog</td>
+</tr>
+<tr>
+<td>2. Register a customer, top up, see available and held money</td>
+<td><code>POST /users/register</code>, <code>POST /wallets/{id}/top-up</code>, <code>GET /wallets/{id}</code></td>
+<td>Accounts and Wallet</td>
+</tr>
+<tr>
+<td>3. Check a bill and its fee, pay, and send the same request again</td>
+<td><code>POST /payments/inquiry</code>, <code>POST /payments</code></td>
+<td>Payment Processing, Fees</td>
+</tr>
+<tr>
+<td>4. The customer's payments, refund request and decision</td>
+<td><code>GET /payments?customer_id=</code>, refund endpoints</td>
+<td>Payment Processing</td>
+</tr>
+<tr>
+<td>5. The wallet ledger</td>
+<td><code>GET /wallets/{id}/transactions</code></td>
+<td>Accounts and Wallet</td>
+</tr>
+<tr>
+<td>A log of every API call and its answer</td>
+<td>all of the above</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h6>Why it is built this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>One HTML file with plain JavaScript, no framework</strong></td>
+<td>Marks are for the backend. There is nothing new to install or learn, and anyone in the team can explain it</td>
+</tr>
+<tr>
+<td><strong>No business logic in the page</strong></td>
+<td>Every rule stays in the backend. The page only calls endpoints that already exist and are tested</td>
+</tr>
+<tr>
+<td><strong>The page shows every API call</strong></td>
+<td>In the demo video it shows the backend working, not just buttons</td>
+</tr>
+<tr>
+<td><strong>"Send the same request again" button</strong></td>
+<td>Shows hard case 1 live: the same Idempotency-Key returns the same payment, with no second charge</td>
+</tr>
+<tr>
+<td><strong>A payment in progress is refreshed every 2 seconds</strong></td>
+<td>Shows the asynchronous flow: TopUpNet's callback moves the payment to Completed without a reload</td>
+</tr>
+<tr>
+<td><strong>Served by the backend at <code>/app</code>, hidden from <code>/docs</code></strong></td>
+<td>No extra container or server. It is not part of the API, so it is not listed with the endpoints</td>
+</tr>
+<tr>
+<td><strong>Server data is shown as text, never as HTML</strong></td>
+<td>So data from the server cannot run code in the page</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tested in Docker: billers, register, top-up, inquiry, the same payment sent twice (one payment), the TopUpNet callback (Completed after about 2 minutes, the mock's delay) and the ledger. <code>tests/test_ui.py</code> checks that the page is served and kept out of the API docs.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I found the UI line in the brief and asked for a simple page to show the backend. Claude Code wrote the page, the route and the test, and checked every call against the running containers.</p>
 </blockquote>
 </article>
 <article class="contrib" id="arwa-bashier">
@@ -1402,7 +1614,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>2351988</code> on 2026-12-18 11:27 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>2d92ce5</code> on 2026-12-18 13:24 UTC.
     </footer>
   </main>
 </div>

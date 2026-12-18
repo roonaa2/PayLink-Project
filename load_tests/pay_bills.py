@@ -4,6 +4,10 @@
 
 Each simulated customer starts one payment per second, so 100 customers ask for 100
 payments per second. A payment counts as a success only if it ends COMPLETED.
+
+Each customer first registers and tops up a real wallet. 60 payments of 50 EGP a minute stay
+under the basic daily limit, but they break the velocity rule (more than 5 in 60 s), so start
+the backend with PAYLINK_VELOCITY_PAYMENT_THRESHOLD=100000 for this test only.
 """
 import uuid
 
@@ -14,7 +18,16 @@ class Customer(HttpUser):
     wait_time = constant_throughput(1)
 
     def on_start(self):
-        self.customer_id = str(uuid.uuid4())
+        phone = f"LOAD-{uuid.uuid4().hex[:15]}"
+        account = self.client.post(
+            "/users/register", json={"name": "Load test", "phone": phone}
+        ).json()
+        self.customer_id = account["user_id"]
+        self.client.post(
+            f"/wallets/{account['wallet_id']}/top-up",
+            json={"amount": "100000.00", "source": "SIMULATED_CARD"},
+            name="/wallets/[id]/top-up",
+        )
 
     @task
     def pay_electricity(self):
@@ -22,7 +35,7 @@ class Customer(HttpUser):
             "customer_id": self.customer_id,
             "biller_code": "ELECTROCO",
             "account_ref": "METER-1",
-            "amount": "100.00",
+            "amount": "50.00",
         }
         headers = {"Idempotency-Key": uuid.uuid4().hex}
         with self.client.post(

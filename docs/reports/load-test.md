@@ -16,7 +16,7 @@ After each run the database was checked: every payment was either Completed or U
 
 - One laptop with 4 CPU cores, running **everything**: the load generator, the mock billers, the backend, PostgreSQL 16 and RabbitMQ.
 - Locust with 100 customers, each starting one ElectroCo payment per second: `load_tests/pay_bills.py`.
-- The wallet was the temporary in-memory stand-in. The real wallet adds database work, so the test must be repeated when it is connected.
+- The wallet was the temporary in-memory stand-in. On 18 December the real wallet (Arwa's ledger) was connected, which adds database work, so these numbers must be measured again. The script now registers and tops up a real customer first, and pays 50 EGP so 60 payments a minute stay under the daily limit.
 
 ## Why it is slower than the target
 
@@ -30,7 +30,7 @@ With several processes, two of them could re-query the same Unknown payment toge
 ## How to reach 100 per second
 
 1. Run the load generator on another machine, so it does not take CPU from the server.
-2. Run more backend processes or containers (`WEB_CONCURRENCY=4` or more). This needs the real wallet first, because the stand-in keeps its balances inside one process.
+2. Run more backend processes or containers (`WEB_CONCURRENCY=4` or more). The real wallet keeps its balances in PostgreSQL, so this is now safe.
 
 ## Run it again
 
@@ -40,4 +40,4 @@ alembic upgrade head
 locust -f load_tests/pay_bills.py --headless -u 100 -r 100 -t 60s --stop-timeout 20 -H http://localhost:8000
 ```
 
-`alembic` needs `DATABASE_URL` to point to the database, and the ElectroCo biller must first be added with `POST /billers`.
+`alembic` needs `DATABASE_URL` to point to the database, and the ElectroCo biller must first be added with `POST /billers`. Start the backend with `PAYLINK_VELOCITY_PAYMENT_THRESHOLD=100000`: each test customer pays once a second, and the real velocity rule would block it after 5 payments.

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayLink demo</title>
+<style>
+  /* Dark green and white. --dark is the main colour; red and amber are kept only for errors. */
+  :root { --dark: #14532d; --dark-2: #166534; --pale: #ecfdf3; --ink: #10241a; --muted: #4b6355;
+          --line: #cfe3d6; --bg: #ffffff; --red: #b91c1c; --amber: #b45309; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--dark); color: #fff; padding: 14px 24px; display: flex; align-items: baseline; gap: 16px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header a { color: #fff; margin-left: auto; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; display: grid; gap: 16px;
+         grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+  section { background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--dark);
+            border-radius: 8px; padding: 16px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin: 0 0 4px; font-size: 16px; color: var(--dark); }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--dark-2); border-color: var(--dark-2); }
+  button { margin-top: 10px; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--dark);
+           color: #fff; font: inherit; cursor: pointer; }
+  button:hover { background: var(--dark-2); }
+  button.plain { background: #fff; color: var(--dark); border: 1px solid var(--dark); }
+  button.plain:hover { background: var(--pale); }
+  button.small { margin: 0 4px 0 0; padding: 3px 9px; font-size: 13px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .money { font-size: 26px; font-weight: 600; color: var(--dark); }
+  .ids { font: 12px ui-monospace, monospace; color: var(--muted); word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { color: var(--dark); }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .state { font-weight: 600; font-size: 12px; padding: 2px 7px; border-radius: 10px; background: var(--pale); }
+  .COMPLETED { background: var(--dark); color: #fff; }
+  .REJECTED, .FAILED { background: #fee2e2; color: var(--red); }
+  .REFUNDED { background: #fef3c7; color: var(--amber); }
+  .UNKNOWN, .SENT_TO_BILLER, .FUNDS_HELD, .INITIATED { background: var(--pale); color: var(--dark-2); }
+  .box { margin-top: 12px; padding: 10px; border-radius: 6px; background: var(--pale); }
+  .error { color: var(--red); }
+  #log { font: 12px ui-monospace, monospace; max-height: 260px; overflow: auto; background: var(--dark);
+         color: #fff; border-radius: 6px; padding: 8px; white-space: pre-wrap; }
+  #log .ok { color: #bbf7d0; } #log .bad { color: #fecaca; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PayLink</h1><span>a simple page on top of the REST API</span>
+  <a href="/docs" target="_blank">API docs (/docs)</a>
+</header>
+
+<main>
+  <!-- 1. Billers: GET /billers, POST /billers -->
+  <section>
+    <h2>1. Billers</h2>
+    <p class="hint">From the Biller Catalog. On a new database, add the three mock billers first.</p>
+    <div id="billers">Loading...</div>
+    <button class="plain" onclick="addDemoBillers()">Add the 3 demo billers</button>
+  </section>
+
+  <!-- 2. Customer and wallet: POST /users/register, POST /wallets/{id}/top-up, GET /wallets/{id} -->
+  <section>
+    <h2>2. Customer and wallet</h2>
+    <p class="hint">Accounts and Wallet. The balance is computed from ledger entries.</p>
+    <div id="no-customer">
+      <div class="row">
+        <div><label>Name</label><input id="name" value="Demo customer"></div>
+        <div><label>Phone</label><input id="phone"></div>
+      </div>
+      <button onclick="register()">Register</button>
+    </div>
+    <div id="customer" hidden>
+      <div class="ids" id="customer-ids"></div>
+      <div class="row" style="margin-top:8px">
+        <div><label>Available</label><div class="money" id="available">-</div></div>
+        <div><label>Held</label><div class="money" id="held">-</div></div>
+      </div>
+      <div class="row">
+        <div><label>Top-up amount</label><input id="topup" value="1000.00"></div>
+        <div><button onclick="topUp()">Top up</button></div>
+      </div>
+      <button class="plain" onclick="forgetCustomer()">Use another customer</button>
+    </div>
+  </section>
+
+  <!-- 3. Pay a bill: POST /payments/inquiry, POST /payments -->
+  <section>
+    <h2>3. Pay a bill</h2>
+    <p class="hint">Payment Processing. Try: AquaCo above 120 EGP is refused (money comes back);
+      TopUpNet answers later through a callback (about 2 minutes with the mock; the page keeps checking).</p>
+    <label>Biller</label><select id="biller"></select>
+    <label>Account (meter, water account or phone number)</label><input id="account" value="01000000000">
+    <label>Amount (EGP)</label><input id="amount" value="350.00">
+    <div class="row">
+      <button class="plain" onclick="inquire()">Check bill and fee</button>
+      <button onclick="pay(false)">Pay</button>
+    </div>
+    <button class="plain" id="again" onclick="pay(true)" hidden>Send the same request again (same Idempotency-Key)</button>
+    <div id="pay-result"></div>
+  </section>
+
+  <!-- 4. Payments: GET /payments?customer_id=, refunds -->
+  <section class="wide">
+    <h2>4. Payments of this customer</h2>
+    <p class="hint">Newest first. A completed payment can be refunded: the customer asks, support decides.</p>
+    <div id="payments">Register a customer first.</div>
+  </section>
+
+  <!-- 5. Ledger: GET /wallets/{id}/transactions -->
+  <section class="wide">
+    <h2>5. Wallet ledger</h2>
+    <p class="hint">Every money movement is a new row; nothing is overwritten.</p>
+    <div id="ledger">Register a customer first.</div>
+  </section>
+
+  <section class="wide">
+    <h2>API calls made by this page</h2>
+    <p class="hint">What the browser sent to the backend, and what it answered.</p>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+// State kept in the browser, so a page refresh keeps the same customer.
+let customer = JSON.parse(localStorage.getItem("paylink-customer") || "null");
+let lastPayment = null;      // { body, key } of the last payment request, for the "send again" button
+let watching = null;         // timer that refreshes a payment that is still in progress
+
+const FINAL = ["COMPLETED", "REJECTED", "REFUNDED"];
+const $ = (id) => document.getElementById(id);
+
+// Every request goes through here, so it is shown in the log.
+async function api(method, path, body, headers = {}) {
+  const options = { method, headers: { "Content-Type": "application/json", ...headers } };
+  if (body !== undefined) options.body = JSON.stringify(body);
+  const response = await fetch(path, options);
+  const text = await response.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = text; }
+  const line = document.createElement("div");
+  line.className = response.ok ? "ok" : "bad";
+  line.textContent = `${method} ${path} -> ${response.status} ${JSON.stringify(data).slice(0, 300)}`;
+  $("log").prepend(line);
+  if (!response.ok) {
+    const reason = data.reason || (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+    throw new Error(`${response.status}: ${reason}`);
+  }
+  return data;
+}
+
+// Builds an element with text only (never HTML), so data from the server cannot inject code.
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function stateBadge(state) { return el("span", state, "state " + state); }
+
+function table(headers, rows) {
+  const t = el("table");
+  const head = t.insertRow();
+  headers.forEach((h) => head.appendChild(el("th", h)));
+  rows.forEach((cells) => {
+    const r = t.insertRow();
+    cells.forEach((c) => { const td = r.insertCell(); td.append(c instanceof Node ? c : String(c)); });
+  });
+  return t;
+}
+
+function showError(target, error) { $(target).replaceChildren(el("p", error.message, "error")); }
+
+// ---------- 1. Billers ----------
+async function loadBillers() {
+  try {
+    const billers = await api("GET", "/billers");
+    $("billers").replaceChildren(billers.length
+      ? table(["Code", "Category", "Min", "Max"], billers.map((b) => [b.code, b.category, b.min_amount, b.max_amount]))
+      : el("p", "No billers yet.", "hint"));
+    $("biller").replaceChildren(...billers.filter((b) => b.is_active).map((b) => {
+      const option = el("option", `${b.name} (${b.category})`);
+      option.value = b.code;
+      return option;
+    }));
+  } catch (error) { showError("billers", error); }
+}
+
+async function addDemoBillers() {
+  const demo = [["ELECTROCO", "ElectroCo", "electricity"], ["AQUACO", "AquaCo", "water"], ["TOPUPNET", "TopUpNet", "mobile"]];
+  for (const [code, name, category] of demo) {
+    try {
+      await api("POST", "/billers", { code, name, category, min_amount: "5.00", max_amount: "10000.00", fields: ["account"] });
+    } catch { /* already added */ }
+  }
+  loadBillers();
+}
+
+// ---------- 2. Customer and wallet ----------
+async function register() {
+  try {
+    const account = await api("POST", "/users/register", { name: $("name").value, phone: $("phone").value });
+    customer = { user_id: account.user_id, wallet_id: account.wallet_id, phone: $("phone").value };
+    localStorage.setItem("paylink-customer", JSON.stringify(customer));
+    showCustomer();
+  } catch (error) { alert(error.message); }
+}
+
+function forgetCustomer() {
+  customer = null;
+  localStorage.removeItem("paylink-customer");
+  showCustomer();
+}
+
+async function topUp() {
+  try {
+    await api("POST", `/wallets/${customer.wallet_id}/top-up`, { amount: $("topup").value, source: "SIMULATED_CARD" });
+    refreshWallet();
+  } catch (error) { alert(error.message); }
+}
+
+function showCustomer() {
+  $("no-customer").hidden = !!customer;
+  $("customer").hidden = !customer;
+  if (!customer) {
+    $("phone").value = "010" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+    $("payments").textContent = $("ledger").textContent = "Register a customer first.";
+    return;
+  }
+  $("customer-ids").textContent = `customer_id ${customer.user_id} · wallet_id ${customer.wallet_id} · phone ${customer.phone}`;
+  refreshWallet();
+}
+
+async function refreshWallet() {
+  if (!customer) return;
+  try {
+    const balance = await api("GET", `/wallets/${customer.wallet_id}`);
+    $("available").textContent = balance.available;
+    $("held").textContent = balance.held;
+    const entries = await api("GET", `/wallets/${customer.wallet_id}/transactions`);
+    $("ledger").replaceChildren(table(["Time", "Type", "Available change", "Held change", "Description"],
+      entries.map((e) => [new Date(e.created_at).toLocaleTimeString(), e.entry_type, e.available_delta, e.held_delta, e.description])));
+    const payments = await api("GET", `/payments?customer_id=${customer.user_id}`);
+    showPayments(payments);
+  } catch (error) { showError("ledger", error); }
+}
+
+// ---------- 3. Pay a bill ----------
+async function inquire() {
+  try {
+    const quote = await api("POST", "/payments/inquiry", { biller_code: $("biller").value, account_ref: $("account").value, amount: $("amount").value });
+    $("amount").value = quote.amount;
+    $("pay-result").replaceChildren(el("div", `Bill ${quote.amount} + fee ${quote.fee} = total ${quote.total} EGP`, "box"));
+  } catch (error) { showError("pay-result", error); }
+}
+
+async function pay(again) {
+  if (!customer) return alert("Register a customer first.");
+  if (!again) {
+    lastPayment = {
+      key: crypto.randomUUID(),   // a new Idempotency-Key for each new payment
+      body: { customer_id: customer.user_id, biller_code: $("biller").value, account_ref: $("account").value, amount: $("amount").value },
+    };
+  }
+  $("pay-result").replaceChildren(el("div", "Paying...", "box"));
+  try {
+    const result = await api("POST", "/payments", lastPayment.body, { "Idempotency-Key": lastPayment.key });
+    $("again").hidden = false;
+    showPayment(result.payment, result.message + (again ? " (the same payment came back: no second charge)" : ""));
+    refreshWallet();
+  } catch (error) { showError("pay-result", error); }
+}
+
+function showPayment(payment, message) {
+  const box = el("div", undefined, "box");
+  box.append(el("strong", message || ""), el("br"),
+             `${payment.reference} · ${payment.biller_code} · ${payment.amount} + ${payment.fee} = ${payment.total} EGP · `,
+             stateBadge(payment.state));
+  box.append(table(["Time", "Step", "Reason"], payment.history.map((h) =>
+    [new Date(h.changed_at).toLocaleTimeString(), stateBadge(h.to_state), h.reason])));
+  $("pay-result").replaceChildren(box);
+  watch(payment);
+}
+
+// A payment that is still in progress (e.g. waiting for TopUpNet's callback) is refreshed every 2 s.
+function watch(payment) {
+  clearTimeout(watching);
+  if (FINAL.includes(payment.state)) return;
+  watching = setTimeout(async () => {
+    const fresh = await api("GET", `/payments/${payment.reference}`);
+    showPayment(fresh, fresh.state === payment.state ? "Still in progress..." : "Updated");
+    refreshWallet();
+  }, 2000);
+}
+
+// ---------- 4. Payments and refunds ----------
+function showPayments(payments) {
+  if (!payments.length) return $("payments").replaceChildren(el("p", "No payments yet.", "hint"));
+  $("payments").replaceChildren(table(["Time", "Reference", "Biller", "Total", "State", "Last step", ""],
+    payments.map((p) => {
+      const actions = el("span");
+      const view = el("button", "View", "small plain");
+      view.onclick = () => showPayment(p, "");
+      actions.append(view);
+      if (p.state === "COMPLETED") {
+        const ask = el("button", "Ask refund", "small plain");
+        ask.onclick = () => refund(p.reference, "request");
+        const approve = el("button", "Support: approve", "small plain");
+        approve.onclick = () => refund(p.reference, "approve");
+        const reject = el("button", "Support: reject", "small plain");
+        reject.onclick = () => refund(p.reference, "reject");
+        actions.append(ask, approve, reject);
+      }
+      const last = p.history[p.history.length - 1];
+      return [new Date(p.created_at).toLocaleTimeString(), p.reference, p.biller_code, p.total, stateBadge(p.state), last ? last.reason : "", actions];
+    })));
+}
+
+async function refund(reference, action) {
+  const reason = prompt(action === "request" ? "Why do you want a refund?" : "Reason for the decision:", "Paid the wrong account");
+  if (!reason) return;
+  try {
+    const result = action === "request"
+      ? await api("POST", `/payments/${reference}/refund-request`, { reason })
+      : await api("POST", `/payments/${reference}/refund-decision`, { approve: action === "approve", reason });
+    alert(`Refund ${result.status}`);
+    refreshWallet();
+  } catch (error) { alert(error.message); }
+}
+
+loadBillers();
+showCustomer();
+</script>
+</body>
+</html>

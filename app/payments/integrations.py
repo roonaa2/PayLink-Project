@@ -1,6 +1,7 @@
 """The only file that connects Payment Processing to the other modules' real code."""
 import logging
 import os
+import uuid
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -14,6 +15,9 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.accounts_wallet import exceptions as wallet_errors
+from app.accounts_wallet.models import User, Wallet
+from app.accounts_wallet.service import WalletService
 from app.biller_catalog.models import Biller
 from app.biller_integration.models import PaymentStatus
 from app.database import engine
@@ -25,10 +29,9 @@ from app.notifications.broker import QUEUE, publish_event
 from .commands import run_due_commands
 from .config import PaymentSettings
 from .errors import PaymentNotFound
-from .ports import BillerInfo, Modules
+from .ports import BillerInfo, HoldRefused, InsufficientFunds, Modules
 from .refunds import RefundService
 from .service import Outcome, PaymentService
-from .stand_ins import StandInAccounts, StandInWallet
 
 log = logging.getLogger("payments")
 
@@ -49,6 +52,69 @@ class ConfiguredFees:
     def fee_for(self, biller: BillerInfo, amount: Decimal) -> Decimal:
         today = datetime.now(UTC).date()
         return quote_fee(load_config(CONFIG_PATH), biller.code, biller.category, amount, today)
+
+
+class LedgerWallet:
+    """Arwa's WalletService, behind our Wallet port.
+
+    Her service works with wallet ids and her own errors; we work with customer ids and
+    HoldRefused. This class translates, and nothing else. It never commits: the payment
+    service commits the payment and the ledger entries together.
+    """
+
+    def __init__(self, db: Session):
+        self.db = db
+        self.wallets = WalletService(db)
+
+    def hold_funds(self, customer_id: uuid.UUID, amount: Decimal, payment_id: uuid.UUID) -> None:
+        wallet_id = self._wallet_of(customer_id)
+        try:
+            self.wallets.hold_funds(wallet_id, amount, payment_id)
+        except wallet_errors.InsufficientFunds as problem:
+            raise InsufficientFunds() from problem
+        except (wallet_errors.LimitExceeded, wallet_errors.AccountBlocked) as problem:
+            # Her velocity rule blocks the account in this same transaction. Our caller
+            # commits the REJECTED payment, so the block is saved with it.
+            raise HoldRefused(str(problem)) from problem
+
+    def capture_hold(self, payment_id: uuid.UUID) -> None:
+        self.wallets.capture_hold(payment_id)
+
+    def release_hold(self, payment_id: uuid.UUID) -> None:
+        self.wallets.release_hold(payment_id)
+
+    def refund(self, customer_id: uuid.UUID, amount: Decimal, payment_id: uuid.UUID) -> None:
+        # Not her refund(), which gives back amount + fee: we give back the bill amount only
+        # (see docs/contributions/asmaa-farouq.md). Passing payment_id makes a repeat harmless.
+        wallet_id = self._wallet_of(customer_id)
+        description = f"Refund for payment {payment_id}"
+        self.wallets.credit(wallet_id, amount, "REFUND", description, payment_id)
+
+    def _wallet_of(self, customer_id: uuid.UUID) -> uuid.UUID:
+        wallet_id = self.db.scalar(select(Wallet.id).where(Wallet.user_id == customer_id))
+        if wallet_id is None:
+            raise HoldRefused("No wallet for this customer")
+        return wallet_id
+
+
+class DatabaseAccounts:
+    """Customer details from the Accounts tables."""
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def refusal_reason(self, customer_id: uuid.UUID, amount: Decimal) -> str | None:
+        # Blocking, velocity and limits are checked by WalletService.hold_funds, under the
+        # wallet's row lock. Checking them here as well would only repeat the same queries.
+        return None
+
+    def phone_of(self, customer_id: uuid.UUID) -> str:
+        return self.db.scalar(select(User.phone).where(User.id == customer_id)) or ""
+
+
+def connect_modules(db: Session) -> Modules:
+    """The real modules, all using the payment's own database session."""
+    return Modules(LedgerWallet(db), DatabaseAccounts(db), DatabaseCatalog(db), ConfiguredFees())
 
 
 class RabbitPublisher:
@@ -96,18 +162,12 @@ def callback_handler(service: PaymentService):
 @asynccontextmanager
 async def payments_running(app: FastAPI) -> AsyncIterator[None]:
     """Build the services, accept biller callbacks and run the background job."""
-    log.warning("the wallet is a stand-in: balances are pretend until Accounts is connected")
-    wallet, accounts = StandInWallet(), StandInAccounts()
-
-    def connect(db: Session) -> Modules:
-        return Modules(wallet, accounts, DatabaseCatalog(db), ConfiguredFees())
-
     settings = PaymentSettings()
     sessions = sessionmaker(engine, expire_on_commit=False)
     publisher = RabbitPublisher(os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"))
-    service = PaymentService(sessions, connect, app.state.biller_factory, publisher, settings)
+    service = PaymentService(sessions, connect_modules, app.state.biller_factory, publisher, settings)
     app.state.payment_service = service
-    app.state.refund_service = RefundService(sessions, connect, publisher)
+    app.state.refund_service = RefundService(sessions, connect_modules, publisher)
     app.state.biller_callback_handler = callback_handler(service)
 
     scheduler = AsyncIOScheduler()

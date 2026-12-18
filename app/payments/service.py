@@ -27,7 +27,7 @@ from .errors import (
 )
 from .events import Notify, tell_customer
 from .models import Payment, utc_now
-from .ports import ConnectModules, InsufficientFunds
+from .ports import ConnectModules, HoldRefused
 from .states import PaymentState
 
 log = logging.getLogger("payments")
@@ -282,8 +282,9 @@ class PaymentService:
                 return payment
             try:
                 modules.wallet.hold_funds(request.customer_id, payment.total, payment.id)
-            except InsufficientFunds:
-                payment.reject("Insufficient funds")
+            except HoldRefused as refusal:
+                # Returning (not raising) commits, so a velocity block made by the wallet stays.
+                payment.reject(str(refusal))
                 return payment
             payment.hold_funds(f"{payment.total} EGP held")
             payment.send_to_biller(f"Sent to {payment.biller_code}")
