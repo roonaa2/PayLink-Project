@@ -526,8 +526,253 @@
 <!-- CONTRIBUTIONS:START -->
 <ul class="contrib-list"><li><a href="#yara-ayman">Yara Ayman</a></li><li><a href="#asmaa-farouq">Asmaa Farouq</a></li><li><a href="#arwa-bashier">Arwa Bashier</a></li><li><a href="#alaa-mamdouh">Alaa Mamdouh</a></li></ul>
 <article class="contrib" id="yara-ayman">
-<h3>Yara Ayman</h3>
-<p class="pending">Not added yet. Yara adds <code>docs/contributions/yara-ayman.md</code>, using <code>_TEMPLATE.md</code> as the guide.</p>
+<h3>Yara Ayman · DevOps, Containerisation &amp; Biller Integration</h3>
+<h4>Phase 1</h4>
+<h5>First thing you delivered: User Stories US-1 to US-7</h5>
+<p>Defined the first seven user stories covering customer registration and verification upgrades, wallet balance and transaction history, wallet top-ups, ledger-backed balance computation, and biller management and catalog viewing.</p>
+<ul>
+<li><strong>One story per functional requirement (FR-1 to FR-7).</strong> Followed the shared team template (<code>As / I like / So</code> and <code>Given / When / Then</code>) to keep each requirement traceable to the project brief and consistent with <code>docs/requirements.md</code>.</li>
+<li><strong>Available and held balances separated from the start (US-3, US-5).</strong> US-3 distinguishes available funds from held funds, while US-5 requires every balance movement to be recorded as a ledger entry whose sum determines the wallet balance (FR-5, NFR-1, NFR-4).</li>
+<li><strong>Simulated top-up channels named explicitly (US-4).</strong> Specified simulated card and agent cash top-ups within customer account limits, following ambiguity decision A-3 without requiring a real payment gateway in Phase 1.</li>
+<li><strong>Admin management separated from customer catalog viewing (US-6, US-7).</strong> Disabling a biller removes it from customer selection and its forms while preserving its existing configuration.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Registration, wallet balances, the ledger and the biller catalog are foundational to the payment flows. Defining their requirements with clear, testable acceptance criteria reduces ambiguity in later modules.</p>
+</blockquote>
+<h5>Docker and Containerisation</h5>
+<p>Files: <code>Dockerfile</code>, <code>docker-compose.yml</code>.</p>
+<p>Created the Phase 1 Docker setup for the FastAPI backend and tested building and running the application in a container.</p>
+<ul>
+<li><strong>Python 3.12 slim base image.</strong> Used a lightweight Python image to provide the required runtime while keeping the application image smaller.</li>
+<li><strong>Dependencies installed from <code>requirements.txt</code>.</strong> Kept dependency installation separate from application source copying to benefit from Docker layer caching.</li>
+<li><strong>Port 8000 exposed.</strong> Made the FastAPI application accessible through the mapped host port.</li>
+<li><strong>Docker Compose database configuration.</strong> Used PostgreSQL 16 with a named <code>postgres_data</code> volume to persist database data across container restarts.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> The goal was to make the application environment reproducible and allow teammates to build and run the backend without manually installing its runtime dependencies.</p>
+</blockquote>
+<p><strong>Prompt-log reference:</strong> Entry 9 (ChatGPT GPT-6). The Docker image was built successfully, the container started, and the FastAPI application was accessed through the mapped port.</p>
+<h5>A diagram you own</h5>
+<p>File: <code>docs/design/use-case-diagram.md</code>.</p>
+<p>Created and reviewed the PayLink Use Case Diagram, containing six actors outside the <code>PayLink System</code> boundary and 30 use cases covering FR-1 to FR-28.</p>
+<div class="mermaid-box"><pre class="mermaid">flowchart LR
+    Customer[&quot;Customer&quot;]
+    Agent[&quot;Agent&quot;]
+    Admin[&quot;Admin&quot;]
+    Support[&quot;Support Employee&quot;]
+    Biller[&quot;External Biller Systems&quot;]
+    Notification[&quot;SMS / Push Notification Provider&quot;]
+
+    subgraph PayLinkSystem[&quot;PayLink System&quot;]
+        UC1([&quot;Register Account&quot;])
+        UC2([&quot;Upgrade Verification Level&quot;])
+
+        UC3([&quot;View Wallet Balance&quot;])
+        UC4([&quot;View Transaction History&quot;])
+        UC5([&quot;Top Up Wallet&quot;])
+
+        UC6([&quot;View Billers and Services&quot;])
+        UC7([&quot;Perform Bill Inquiry&quot;])
+        UC8([&quot;Pay Bill&quot;])
+
+        UC9([&quot;Calculate Service Fee&quot;])
+        UC10([&quot;Check Idempotency Key&quot;])
+        UC11([&quot;Perform Fraud Checks&quot;])
+        UC12([&quot;Hold Wallet Funds&quot;])
+        UC13([&quot;Submit Payment to Biller&quot;])
+
+        UC14([&quot;Handle Biller Callback&quot;])
+        UC15([&quot;Send SMS and Push Notifications&quot;])
+        UC16([&quot;Pay on Behalf of Customer&quot;])
+        UC17([&quot;Record Agent Commission&quot;])
+
+        UC18([&quot;Manage Billers and Services&quot;])
+        UC19([&quot;Manage Fees and Limits&quot;])
+        UC20([&quot;View Daily Totals&quot;])
+
+        UC21([&quot;Search Payment by Reference&quot;])
+        UC22([&quot;View Full Payment History&quot;])
+        UC23([&quot;Block / Unblock Account&quot;])
+
+        UC24([&quot;Request Refund&quot;])
+        UC25([&quot;Approve Refund Request&quot;])
+        UC26([&quot;Process Approved Refund&quot;])
+        UC27([&quot;Release Held Funds After Failure&quot;])
+
+        UC28([&quot;Receive Settlement File&quot;])
+        UC29([&quot;Generate Reconciliation Report&quot;])
+        UC30([&quot;Review Reconciliation Differences&quot;])
+    end
+
+    Customer --- UC1
+    Customer --- UC2
+    Customer --- UC3
+    Customer --- UC4
+    Customer --- UC5
+    Customer --- UC6
+    Customer --- UC7
+    Customer --- UC8
+    Customer --- UC24
+
+    Agent --- UC5
+    Agent --- UC16
+
+    Admin --- UC18
+    Admin --- UC19
+    Admin --- UC20
+
+    Support --- UC21
+    Support --- UC22
+    Support --- UC23
+    Support --- UC25
+    Support --- UC30
+
+    Biller --- UC7
+    Biller --- UC13
+    Biller --- UC14
+    Biller --- UC28
+
+    Notification --- UC15
+
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC9
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC10
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC11
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC12
+    UC8 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC13
+
+    UC16 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC8
+
+    UC17 -.-&gt;|&quot;«extend» Payment completed by agent&quot;| UC8
+
+    UC15 -.-&gt;|&quot;«extend» Payment completed or failed&quot;| UC8
+
+    UC27 -.-&gt;|&quot;«extend» Biller confirms payment failure&quot;| UC8
+
+    UC25 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC26
+
+    UC29 -.-&gt;|&quot;&lt;&lt;include&gt;&gt;&quot;| UC28
+</pre></div>
+<p><em>Source: <a href="https://github.com/roonaa2/PayLink-Project/blob/main/docs/design/use-case-diagram.md">docs/design/use-case-diagram.md</a>.</em></p>
+<h6>Why the diagram is this way</h6>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Design choice</th>
+<th>Why</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Six actors outside the system boundary.</strong></td>
+<td>Separates human roles (<code>Customer</code>, <code>Agent</code>, <code>Admin</code>, <code>Support Employee</code>) from external systems (<code>External Biller Systems</code>, <code>SMS / Push Notification Provider</code>).</td>
+<td>FR-1 to FR-28</td>
+</tr>
+<tr>
+<td><strong>Mandatory payment operations use <code>&lt;&lt;include&gt;&gt;</code>.</strong></td>
+<td>Service fee calculation, idempotency checks, fraud checks, holding wallet funds and submitting the payment to the biller are represented as mandatory parts of <code>Pay Bill</code>.</td>
+<td>FR-9, FR-10, FR-12, FR-16, FR-19</td>
+</tr>
+<tr>
+<td><strong>Agent-assisted payment reuses <code>Pay Bill</code>.</strong></td>
+<td><code>Pay on Behalf of Customer</code> includes the existing payment flow instead of duplicating it. Agent commission is modeled separately as conditional behavior.</td>
+<td>FR-15, FR-17</td>
+</tr>
+<tr>
+<td><strong>Notifications use <code>&lt;&lt;extend&gt;&gt;</code>.</strong></td>
+<td>Notifications are associated with payment completion or failure rather than being modeled as mandatory behavior in every payment step.</td>
+<td>FR-12, FR-22</td>
+</tr>
+<tr>
+<td><strong>Automatic hold release is separate from refunds.</strong></td>
+<td>Releasing held funds after a failed payment is different from requesting a refund for a completed payment, which requires a support approval flow.</td>
+<td>FR-12, FR-27</td>
+</tr>
+<tr>
+<td><strong>Reconciliation is divided into separate use cases.</strong></td>
+<td>Receiving settlement files, generating reconciliation reports and reviewing differences represent distinct activities.</td>
+<td>FR-26</td>
+</tr>
+</tbody>
+</table></div>
+<h6>The AI error I fixed</h6>
+<p>The initial AI-generated diagram contained 22 use cases and questionable relationships. It incorrectly made SMS and push notifications mandatory using <code>&lt;&lt;include&gt;&gt;</code>, introduced an unjustified relationship between <code>Request Refund</code> and <code>Approve Refund Request</code>, and did not clearly distinguish automatic release of held funds after payment failure from refunds for completed payments.</p>
+<p>I reviewed the diagram against FR-1 to FR-28 and the payment lifecycle, corrected the relationships, separated the different failure and refund scenarios, and expanded the diagram to 30 use cases.</p>
+<p><strong>Prompt-log reference:</strong> Entry 10 (ChatGPT GPT-6).</p>
+<h4>Phase 2</h4>
+<h5>Biller Integration Module</h5>
+<p>Files: <code>app/biller_integration/</code></p>
+<p>Implemented the Biller Integration module to connect PayLink with three external biller services: ElectroCo, AquaCo and TopUpNet. The module provides a common interface while keeping each provider's communication protocol and response handling separate.</p>
+<ul>
+<li><strong>Common Biller Adapter interface (<code>base.py</code>).</strong> Defined shared asynchronous operations for bill inquiry, payment submission and payment status queries so Payment Processing can communicate with different billers through a consistent interface.</li>
+<li><strong>Adapter Pattern.</strong> Implemented separate adapters for ElectroCo, AquaCo and TopUpNet, isolating their different communication protocols:</li>
+<li>ElectroCo uses REST APIs with JSON requests and HMAC-SHA256 signatures.</li>
+<li>AquaCo uses SOAP-style XML requests and XML responses.</li>
+<li>TopUpNet uses REST APIs and asynchronous payment callbacks.</li>
+<li><strong>Factory Pattern (<code>factory.py</code>).</strong> Implemented a registry-based <code>BillerFactory</code> to register and retrieve adapters by biller code, avoiding provider-specific selection logic in the consuming module.</li>
+<li><strong>Environment-based configuration.</strong> Added <code>BillerIntegrationSettings.from_env()</code> to configure biller URLs, ElectroCo's signing secret, callback URL and request timeout without hardcoding deployment-specific values.</li>
+<li><strong>Explicit payment result states (<code>models.py</code>).</strong> Used <code>Decimal</code> for monetary amounts and defined <code>COMPLETED</code>, <code>FAILED</code>, <code>ACCEPTED</code> and <code>UNKNOWN</code> payment statuses to distinguish immediate completion from asynchronous acceptance and uncertain outcomes.</li>
+<li><strong>Error handling (<code>errors.py</code>).</strong> Introduced separate exceptions for rejected requests, timeouts, unavailable services and invalid provider responses.</li>
+<li><strong>Unknown payment retry policy (<code>retry_policy.py</code>).</strong> Defined the assignment's fixed re-query schedule of 1, 5 and 15 minutes, while leaving retry scheduling and payment state changes to Payment Processing.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Each external biller has a different API contract and payment behavior. Isolating these differences behind a shared interface makes the integration easier to maintain and extend without coupling Payment Processing to individual providers.</p>
+</blockquote>
+<h5>Mock Biller Services</h5>
+<p>Files: <code>mock_billers/app.py</code>, <code>mock_billers/Dockerfile</code>.</p>
+<p>Implemented mock external biller endpoints to simulate the providers during local development and integration testing.</p>
+<ul>
+<li><strong>ElectroCo mock endpoints.</strong> Simulated signed JSON inquiry, payment and payment-status requests.</li>
+<li><strong>AquaCo mock endpoints.</strong> Simulated XML inquiry, payment and status operations, including payment rejection scenarios.</li>
+<li><strong>TopUpNet mock endpoints.</strong> Simulated asynchronous top-up acceptance, final status updates and callback delivery.</li>
+<li><strong>Configurable delays and outcomes.</strong> Added environment-based behavior to simulate delayed responses and different payment outcomes during testing.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Mock services allow the team to test the integration without depending on real external biller systems or credentials.</p>
+</blockquote>
+<h5>TopUpNet Callback Handling</h5>
+<p>File: <code>app/biller_integration/callbacks.py</code>.</p>
+<p>Implemented a callback endpoint for TopUpNet to receive asynchronous payment results and prevent duplicate callback processing.</p>
+<ul>
+<li><strong>Callback validation.</strong> Validated the JSON body, event ID, payment reference and allowed statuses before processing.</li>
+<li><strong>Duplicate prevention.</strong> Used a SQLite callback store with unique constraints on event IDs and payment references to prevent duplicate events and repeated terminal callbacks for the same payment.</li>
+<li><strong>Retry after handler failure.</strong> Released the callback reservation if the payment handler fails, allowing the provider to retry instead of permanently losing the event.</li>
+<li><strong>Payment Processing separation.</strong> Delegated payment status changes to an injected callback handler rather than directly modifying payment state inside the callback router.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Asynchronous providers may deliver duplicate callbacks or retry after temporary failures. Deduplication and controlled retry handling help prevent repeated processing while keeping payment state management separate.</p>
+</blockquote>
+<h5>Docker Compose Integration</h5>
+<p>File: <code>docker-compose.yml</code>.</p>
+<p>Extended the containerized environment to run the backend, PostgreSQL database, database migrations, mock billers and notification infrastructure together.</p>
+<ul>
+<li><strong>PostgreSQL 16.</strong> Configured the database with persistent named storage.</li>
+<li><strong>Database migration service.</strong> Added a separate <code>migrate</code> service running <code>alembic upgrade head</code> before the backend starts.</li>
+<li><strong>Mock biller service.</strong> Added a dedicated container built from <code>mock_billers/Dockerfile</code> and configured the backend to communicate with it through service URLs.</li>
+<li><strong>Health checks and startup dependencies.</strong> Configured database and mock biller health checks and made the backend wait for the database, migrations and mock services.</li>
+<li><strong>RabbitMQ and worker services.</strong> Added RabbitMQ and a worker running <code>python -m app.notifications.worker</code> to the Compose environment.</li>
+<li><strong>Configurable environment variables.</strong> Added settings for biller URLs, ElectroCo's secret, callback URL and the 10-second biller timeout.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> A shared Compose environment makes it easier for team members to run the backend and its supporting services consistently, while health checks and startup dependencies reduce failures caused by services starting in the wrong order.</p>
+</blockquote>
+<h5>Biller Integration Tests</h5>
+<p>Files: <code>tests/</code> (Biller Integration and callback tests).</p>
+<p>Added asynchronous integration tests using <code>pytest</code>, <code>httpx</code> and FastAPI's ASGI transport to verify provider communication and callback behavior.</p>
+<ul>
+<li><strong>ElectroCo tests.</strong> Covered inquiry, payment, status queries, timeout handling and rejection of non-positive payment amounts.</li>
+<li><strong>AquaCo tests.</strong> Covered XML inquiry, successful payment, overpayment rejection and payment status queries.</li>
+<li><strong>TopUpNet tests.</strong> Verified that an accepted top-up is represented as <code>ACCEPTED</code>, rather than incorrectly treated as immediately completed.</li>
+<li><strong>Callback tests.</strong> Covered duplicate event handling, duplicate payment references, handler failure and successful retry, and callback endpoint behavior in the main application.</li>
+</ul>
+<blockquote>
+<p><strong>Why:</strong> Provider-specific integration tests help verify that each adapter follows its own contract while returning consistent results to the rest of PayLink. Callback tests cover duplicate delivery and temporary processing failures.</p>
+</blockquote>
+<h6>The AI errors I fixed</h6>
+<p>Phase 1 AI-related corrections are documented in Prompt Log entries 9 and 10.</p>
+<p>No separate Phase 2 AI-error prompt-log entry was included in the supplied prompt log, so no additional AI correction is claimed here.</p>
+<h4>Phase 2 – Additional Work</h4>
+<p><em>Add further contributions here as they are completed and verified.</em></p>
 </article>
 <article class="contrib" id="asmaa-farouq">
 <h3>Asmaa Farouq · Requirements and Product Lead</h3>
@@ -1089,7 +1334,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>3ab9bcf</code> on 2026-12-17 20:10 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>8a5761e</code> on 2026-12-18 11:10 UTC.
     </footer>
   </main>
 </div>
