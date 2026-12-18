@@ -389,3 +389,22 @@ The publisher now waits up to about 100 s, because in Docker one SMS was lost wh
 - Docker from zero: 31 REST endpoints, the agent got 1.00 and PayLink 1.50 of a 2.50 fee, two Unknown payments were settled through the broker, and hard cases 1, 3, 4, 5 and 6 still pass.
 
 > **AI vs. me:** I asked to finish everything missing in the code, after checking in the brief that fee income, commission and reconciliation through the broker are required. Claude Code wrote the tests first, then the code. It first added a duplicate fee-wallet migration, then removed it after finding Arwa's. I decided that the settlement file counts as the biller's confirmation for Unknown payments, and that these changes stay uncommitted until I review them.
+
+### 2026-12-18 · Cleaned up the team prompt log
+
+The prompt log had grown messy after several merges:
+- a blank line split the table, so entries 12 to 32 did not show as a table;
+- entry 12 appeared twice;
+- Alaa and Arwa both used the numbers 13, 14 and 15;
+- names were written in different ways.
+
+**What changed:**
+- There are now two tables, Phase 1 and Phase 2.
+- The duplicate was removed.
+- Arwa's three entries are now **33, 34 and 35**. Her own text was updated too: "re-prompted (entry 15)" now says entry 35.
+- Names are written the same way everywhere.
+- The "AI was wrong" list is now a table with the author. Alaa's entries 13, 14, 17 and 18 were added, because they were missing.
+
+No entry text was lost; a script checked this. Every other number stayed the same, because the contribution pages refer to them.
+
+> **AI vs. me:** I asked for the file to be organised. Claude Code suggested keeping the old numbers rather than sorting everything by date, so that no other member's page breaks.

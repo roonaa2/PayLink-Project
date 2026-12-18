@@ -1701,6 +1701,22 @@
 <blockquote>
 <p><strong>AI vs. me:</strong> I asked to finish everything missing in the code, after checking in the brief that fee income, commission and reconciliation through the broker are required. Claude Code wrote the tests first, then the code. It first added a duplicate fee-wallet migration, then removed it after finding Arwa's. I decided that the settlement file counts as the biller's confirmation for Unknown payments, and that these changes stay uncommitted until I review them.</p>
 </blockquote>
+<h5>2026-12-18 · Cleaned up the team prompt log</h5>
+<p>The prompt log had grown messy after several merges:
+- a blank line split the table, so entries 12 to 32 did not show as a table;
+- entry 12 appeared twice;
+- Alaa and Arwa both used the numbers 13, 14 and 15;
+- names were written in different ways.</p>
+<p><strong>What changed:</strong>
+- There are now two tables, Phase 1 and Phase 2.
+- The duplicate was removed.
+- Arwa's three entries are now <strong>33, 34 and 35</strong>. Her own text was updated too: "re-prompted (entry 15)" now says entry 35.
+- Names are written the same way everywhere.
+- The "AI was wrong" list is now a table with the author. Alaa's entries 13, 14, 17 and 18 were added, because they were missing.</p>
+<p>No entry text was lost; a script checked this. Every other number stayed the same, because the contribution pages refer to them.</p>
+<blockquote>
+<p><strong>AI vs. me:</strong> I asked for the file to be organised. Claude Code suggested keeping the old numbers rather than sorting everything by date, so that no other member's page breaks.</p>
+</blockquote>
 </article>
 <article class="contrib" id="arwa-bashier">
 <h3>Arwa Bashier</h3>
@@ -1963,7 +1979,7 @@
     </section>
 
     <footer>
-      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>7ba9502</code> on 2026-12-18 15:03 UTC.
+      PayLink · CS352 Advanced Software Engineering · project documentation. Built from commit <code>572745f</code> on 2026-12-18 15:12 UTC.
     </footer>
   </main>
 </div>
