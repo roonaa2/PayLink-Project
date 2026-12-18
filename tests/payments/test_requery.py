@@ -99,7 +99,8 @@ async def test_the_runner_continues_after_a_command_that_fails(paylink):
 
 
 @pytest.mark.skipif(
-    not os.getenv("TEST_DATABASE_URL"), reason="needs PostgreSQL: set TEST_DATABASE_URL"
+    not (os.getenv("TEST_DATABASE_URL") or os.getenv("PAYLINK_TEST_DATABASE_URL")),
+    reason="needs PostgreSQL: set TEST_DATABASE_URL",
 )
 async def test_two_server_processes_do_not_ask_about_the_same_payment(paylink, unknown):
     paylink.biller.delay = 0.02

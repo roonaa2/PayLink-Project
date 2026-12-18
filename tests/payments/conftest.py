@@ -148,8 +148,8 @@ class PayLink:
 
 @pytest.fixture
 def sessions():
-    """SQLite in memory by default. Set TEST_DATABASE_URL to use a throwaway PostgreSQL."""
-    url = os.getenv("TEST_DATABASE_URL")
+    """SQLite in memory by default. TEST_DATABASE_URL (or CI's PAYLINK_TEST_DATABASE_URL) means PostgreSQL."""
+    url = os.getenv("TEST_DATABASE_URL") or os.getenv("PAYLINK_TEST_DATABASE_URL")
     if url:
         engine = create_engine(url)
     else:

@@ -51,7 +51,8 @@ async def test_another_customer_cannot_read_a_payment_by_reusing_its_key(paylink
 
 
 @pytest.mark.skipif(
-    not os.getenv("TEST_DATABASE_URL"), reason="needs PostgreSQL: set TEST_DATABASE_URL"
+    not (os.getenv("TEST_DATABASE_URL") or os.getenv("PAYLINK_TEST_DATABASE_URL")),
+    reason="needs PostgreSQL: set TEST_DATABASE_URL",
 )
 async def test_ten_identical_requests_at_the_same_moment_are_charged_once(paylink):
     request = paylink.request("350.00", key="K1")

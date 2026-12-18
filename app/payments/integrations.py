@@ -1,6 +1,7 @@
 """The only file that connects Payment Processing to the other modules' real code."""
 import logging
 import os
+import time
 import uuid
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
@@ -120,8 +121,11 @@ def connect_modules(db: Session) -> Modules:
 class RabbitPublisher:
     """Publishes events from its own thread, so a payment never waits for the broker."""
 
-    def __init__(self, url: str):
+    WAITS = (1, 3, 10)  # seconds between tries: enough for RabbitMQ to restart
+
+    def __init__(self, url: str, sleep=time.sleep):
         self.url = url
+        self.sleep = sleep
         self.thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="events")
         self.channel = None
 
@@ -129,9 +133,9 @@ class RabbitPublisher:
         self.thread.submit(self._publish, event)
 
     def _publish(self, event: PaymentEvent) -> None:
-        for attempt in (1, 2):  # The broker closes idle connections, so try a fresh one once.
+        for attempt, wait in enumerate((*self.WAITS, None), start=1):
             try:
-                if self.channel is None:
+                if self.channel is None:  # The broker closes idle connections: open a fresh one.
                     channel = pika.BlockingConnection(pika.URLParameters(self.url)).channel()
                     channel.queue_declare(queue=QUEUE, durable=True)
                     self.channel = channel
@@ -140,6 +144,9 @@ class RabbitPublisher:
             except (pika.exceptions.AMQPError, OSError) as problem:
                 self.channel = None
                 log.warning("event %s, attempt %s: %r", event.payment_id, attempt, problem)
+                if wait is not None:
+                    self.sleep(wait)
+        log.error("event %s lost: the broker did not answer", event.payment_id)
 
     def close(self) -> None:
         self.thread.shutdown(wait=True)
